@@ -17,6 +17,7 @@ from urllib.parse import urlparse, parse_qs, unquote_plus, quote
 
 import engine
 import llm
+import exporters
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "资料")
@@ -367,10 +368,22 @@ CSS = """
 *{box-sizing:border-box}body{margin:0;background:#f6f5f2;color:#1a1a1a;
 font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 a{color:#0d4f4a}
-.top{background:#10241f;color:#f2efe9;padding:18px 32px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.top h1{font-size:19px;margin:0;font-weight:600;letter-spacing:.5px}
-.top .sub{opacity:.7;font-size:13px}
-.top .grow{flex:1}
+.top{background:#2b302e;padding:0}
+.tabs{display:flex;gap:2px;margin:0;padding:0 24px;border-bottom:1px solid #3b423f}
+.tabs button{background:none;border:0;padding:13px 15px;font:13px/1 "SimSun","Songti SC",serif;
+color:#a8b0ac;cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:#fff;border-bottom-color:#d9c9a3;font-weight:600}
+.top h1{font-family:"SimHei","Heiti SC","Microsoft YaHei",sans-serif;font-size:34px;
+font-weight:700;color:#fff;margin:20px 24px 22px;letter-spacing:2px}
+.scenbar{margin:0 24px;padding:14px 0 2px;font-size:13.5px;color:#3a3630;
+display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scenbar b{color:#10241f}
+.dlbar{display:flex;align-items:center;gap:10px;margin:22px 0 8px;font-size:13px;color:#5a5447}
+.dbtn{display:inline-block;padding:8px 20px;border:1px solid #10241f;border-radius:4px;
+background:#10241f;color:#fff;text-decoration:none;font-size:13px;letter-spacing:.5px}
+.dbtn:hover{background:#1c3a33}
+.dbtn:nth-of-type(2),.dbtn:nth-of-type(3){background:#fff;color:#10241f}
+.dbtn:nth-of-type(2):hover,.dbtn:nth-of-type(3):hover{background:#f2f7f5}
 .btn{background:#d9c9a3;color:#10241f;border:0;padding:8px 16px;border-radius:4px;
 font:600 14px/1.4 inherit;cursor:pointer;text-decoration:none;display:inline-block}
 .btn:hover{background:#e8dcbd}
@@ -390,10 +403,6 @@ padding:1px 7px;margin-right:6px;font-size:12px}
 article.change.revoked{opacity:.72;background:#fbfaf7;border-style:dashed}
 .aff{font-size:12.5px;color:#5a5447;margin:4px 0}
 .grow{flex:1}
-.tabs{display:flex;gap:2px;margin:0 32px;border-bottom:1px solid #ddd8cc}
-.tabs button{background:none;border:0;padding:12px 18px;font:500 14px/1 inherit;color:#666;cursor:pointer;
-border-bottom:2px solid transparent}
-.tabs button.on{color:#10241f;border-bottom-color:#10241f;font-weight:700}
 .panel{display:none;padding:24px 24px 60px;max-width:1420px}
 .panel.on{display:block}
 .stats{display:flex;gap:26px;margin-bottom:18px;font-size:13px;color:#555}
@@ -572,6 +581,7 @@ def page(tr, flash="", ed=""):
     high = len([r for r in tr["risks"] if r["level"] == "高"])
     conf = len([f for f in tr["facts"].values() if f.get("conflict")])
     green = len([f for f in tr["facts"].values() if f["status"] == "已确认"])
+    notes = sum(1 for f in tr["facts"].values() for s in f["sources"] if s.get("why"))
     scenario = tr.get("scenario") or "未判定场景"
     t = dt.datetime.fromisoformat(tr["generated_at"]).strftime("%Y-%m-%d %H:%M")
     try:
@@ -582,22 +592,16 @@ def page(tr, flash="", ed=""):
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>ContractTrace · 园区配套服务合作协议</title><style>{CSS}</style></head><body>
 <div class="top">
-  <div><h1>ContractTrace　合同起草与条款溯源</h1>
-  <div class="sub">卡在“多来源、多版本、多口径”之间时，让每条条款都说得清它从哪来</div></div>
-  <div class="grow"></div>
-  <span class="sub">版本 {e(tr['version'])}　·　{t}</span>
-  <a class="btn" href="/rerun">重新生成</a>
-  <a class="btn ghost" href="/download/docx">下载 DOCX</a>
+  <div class="tabs">
+    <button class="on" onclick="tab(0,this)">合同草稿</button>
+    <button onclick="tab(1,this)">事实与来源</button>
+    <button onclick="tab(2,this)">版本变更</button>
+    <button onclick="tab(3,this)">材料管理</button>
+  </div>
+  <h1>合同起草</h1>
 </div>
-{banner}
 <div class="scenbar">场景判定：<b>{e(scenario)}</b>　·　本次必须确认 <b>{len(tr['facts'])}</b> 项事实
 （<span class="pill ok">已确认 {green}</span> <span class="pill warn">待确认 {len(tr['facts']) - green}</span>）</div>
-<div class="tabs">
-  <button class="on" onclick="tab(0,this)">合同草稿</button>
-  <button onclick="tab(1,this)">事实与来源</button>
-  <button onclick="tab(2,this)">版本变更</button>
-  <button onclick="tab(3,this)">材料管理</button>
-</div>
 <div class="panel on">
   <div class="stats">
     <div><b>{len(tr['evidence'])}</b>材料片段</div>
@@ -605,9 +609,15 @@ def page(tr, flash="", ed=""):
     <div><b>{len(tr['clauses'])}</b>起草条款</div>
     <div><b>{len(tr['risks'])}</b>风险项（{high} 项高）</div>
     <div><b>{conf}</b>处口径冲突</div>
-    <div><b>{llm.stats()["cached_calls"] if llm.available() else 0}</b>条 LLM 批注</div>
+    <div><b>{notes}</b>条 LLM 批注</div>
   </div>
   {render_clauses(tr)}
+  <div class="dlbar">
+    <span>下载本稿</span>
+    <a class="dbtn" href="/download/docx">DOCX</a>
+    <a class="dbtn" href="/download/word">Word</a>
+    <a class="dbtn" href="/download/pdf">PDF</a>
+  </div>
 </div>
 <div class="panel">{render_facts(tr)}</div>
 <div class="panel">{render_history(tr)}</div>
@@ -686,6 +696,29 @@ class H(BaseHTTPRequestHandler):
             self._send(200, data,
                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                        {"Content-Disposition": 'attachment; filename="contract_trace.docx"'})
+        elif u.path in ("/download/word", "/download/pdf"):
+            d = json.load(open(os.path.join(RUNS, "latest.json"), encoding="utf-8"))["dir"]
+            tr = json.load(open(os.path.join(d, "trace.json"), encoding="utf-8"))
+            meta = {"at": dt.datetime.fromisoformat(tr["generated_at"]).strftime("%Y-%m-%d %H:%M")}
+            is_pdf = u.path.endswith("pdf")
+            try:
+                if is_pdf:
+                    p = os.path.join(d, "合同草稿.pdf")
+                    exporters.to_pdf(p, tr["clauses"], tr["facts"], tr["risks"], meta)
+                    ctype, name = "application/pdf", "合同草稿.pdf"
+                else:
+                    p = os.path.join(d, "合同草稿.doc")
+                    exporters.to_doc(p, tr["clauses"], tr["facts"], tr["risks"], meta)
+                    ctype, name = "application/msword", "合同草稿.doc"
+            except Exception as ex:
+                print("!! 导出失败:", ex)
+                self._send(500, f"导出失败：{ex}".encode("utf-8"), "text/plain; charset=utf-8")
+                return
+            data = open(p, "rb").read()
+            self._send(200, data, ctype,
+                       {"Content-Disposition":
+                        "attachment; filename=contract_trace%s; filename*=UTF-8''%s"
+                        % (".pdf" if is_pdf else ".doc", quote(name))})
         elif u.path == "/api/trace":
             self._send(200, json.dumps(latest(), ensure_ascii=False), "application/json; charset=utf-8")
         elif u.path == "/api/material":

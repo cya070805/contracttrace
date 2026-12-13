@@ -14,7 +14,7 @@ STAGE = os.path.join(DIST, PKG)
 
 FILES = [
     "README.md", "requirements.txt", "一键运行.bat",
-    "engine.py", "llm.py", "app.py", "md2docx.py", "make_change.py",
+    "engine.py", "llm.py", "exporters.py", "app.py", "md2docx.py", "make_change.py",
     "config.example.json",
 ]
 DIRS = ["资料", "资料_变更", "资料_复测样例", "资料_上传样例", "runs", "docs", "截图", ".cache"]
