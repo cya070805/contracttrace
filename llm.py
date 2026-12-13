@@ -33,12 +33,12 @@ _CFG = _load(CONFIG)
 
 
 def _resolve():
-    """优先级：环境变量 > 页面里填的 > 内置 Key。"""
+    """优先级：页面里填的（显式动作）> 环境变量 > 内置 Key。"""
     ov = _load(USER_FILE)
-    key = (os.environ.get("LLM_API_KEY") or ov.get("api_key") or _CFG.get("api_key") or "").strip()
-    base = (os.environ.get("LLM_BASE_URL") or ov.get("base_url") or _CFG.get("base_url")
+    key = (ov.get("api_key") or os.environ.get("LLM_API_KEY") or _CFG.get("api_key") or "").strip()
+    base = (ov.get("base_url") or os.environ.get("LLM_BASE_URL") or _CFG.get("base_url")
             or DEFAULT_BASE).strip()
-    model = (os.environ.get("LLM_MODEL") or ov.get("model") or _CFG.get("model")
+    model = (ov.get("model") or os.environ.get("LLM_MODEL") or _CFG.get("model")
              or "deepseek-chat").strip()
     return key, base, model
 
@@ -53,11 +53,11 @@ def reload():
 
 
 def source():
-    """当前 Key 从哪来：env 环境变量 / page 页面填写 / builtin 内置 / none 没有。"""
-    if (os.environ.get("LLM_API_KEY") or "").strip():
-        return "env"
+    """当前 Key 从哪来：page 页面填写 / env 环境变量 / builtin 内置 / none 没有。"""
     if (_load(USER_FILE).get("api_key") or "").strip():
         return "page"
+    if (os.environ.get("LLM_API_KEY") or "").strip():
+        return "env"
     if (_CFG.get("api_key") or "").strip():
         return "builtin"
     return "none"

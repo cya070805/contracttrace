@@ -421,11 +421,11 @@ def render_apikey(kmsg="", kok=False):
       <button class="kb pri" type="submit" name="action" value="save">保存并使用</button>
       <button class="kb" type="submit" name="action" value="test">测试连接</button>
       <button class="kb gh" type="submit" name="action" value="clear"
-              onclick="return confirm('清除后回到内置 Key，确定？')">清除，用内置</button>
+              onclick="return confirm('清除后回到默认 Key，确定？')">清除，用默认</button>
     </div>
   </form>
   <div class="kfoot">
-    优先级：环境变量 &gt; 本页填写 &gt; 内置 Key。填了就用你的，清掉就退回内置的，不用改代码。<br>
+    优先级：本页填写 &gt; 环境变量 &gt; 内置 Key。填了就用你的，清掉就退回默认的，不用改代码。<br>
     已跑过的分析结果在磁盘缓存里（.cache/llm），换 Key 不会让它们作废、也不会重复计费；
     只有上传新材料、真的发起一次新分析时，才会用新 Key 去调用。
   </div>
@@ -869,7 +869,7 @@ class H(BaseHTTPRequestHandler):
             if act == "clear":
                 llm.clear_user()
                 ok = llm.available()
-                msg = ("已清除你自己填的 Key，回到内置 Key" if ok
+                msg = ("已清除你自己填的 Key，回到默认 Key" if ok
                        else "已清除；现在没有可用的 Key，退回规则模式")
             elif act == "test":
                 # 先测后存：测通了才写进 .user_key.json，测不通不动现在的设置

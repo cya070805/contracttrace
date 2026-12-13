@@ -63,14 +63,14 @@
 
 ### 2.2 LLM 配置（可选）
 
-页面右上第 5 个页签 **「API Key 管理」**：填自己的 Key，点「保存并使用」立刻生效，点「测试连接」会真发一次调用验证通不通，点「清除，用内置」就退回默认。不用改代码、不用重启。
+页面右上第 5 个页签 **「API Key 管理」**：填自己的 Key，点「保存并使用」立刻生效，点「测试连接」会真发一次调用验证通不通，点「清除，用默认」就退回默认。不用改代码、不用重启。
 
 优先级（从高到低）：
 
 | 顺序 | 来源 | 怎么设 |
 |---|---|---|
-| 1 | 环境变量 | `export LLM_API_KEY=sk-xxx` |
-| 2 | **页面里填的** | 「API Key 管理」页，写入本机 `.user_key.json`（已 gitignore） |
+| 1 | **页面里填的** | 「API Key 管理」页，写入本机 `.user_key.json`（已 gitignore）；显式动作，优先级最高 |
+| 2 | 环境变量 | `export LLM_API_KEY=sk-xxx`（部署时由 systemd 注入，作为默认值） |
 | 3 | 内置 Key | `cp config.example.json config.json` 后填 key |
 
 Key 只写在本机磁盘，不上传、也不会进入导出的 DOCX/PDF。页面里只显示掩码（`sk-b8c…0e12`），不回显全文。
@@ -184,14 +184,22 @@ Windows 用户可双击 `一键运行.bat`。
 
 ### 3.1 部署到服务器（评委要看在线版时）
 
-服务器放行端口后，一条命令装好（systemd 托管、开机自启）：
+国内服务器拉 `raw.githubusercontent.com` 常被重置，所以走**离线包**，全程不依赖 GitHub：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cya070805/contracttrace/main/deploy/install.sh -o /tmp/ct.sh && sudo bash /tmp/ct.sh 7860
+# 1) 本地打包（ASCII 文件名，解包后是 contracttrace/）
+git archive --format=tar.gz --prefix=contracttrace/ -o dist/contracttrace.tar.gz HEAD
+
+# 2) 传到服务器（在你自己的电脑上执行）
+scp dist/contracttrace.tar.gz root@<公网IP>:/tmp/
+
+# 3) 服务器上解包并安装（第二个参数是可选的 LLM Key，写进 systemd 环境变量）
+cd /opt && tar xzf /tmp/contracttrace.tar.gz
+bash /opt/contracttrace/deploy/install.sh 7860 sk-你的key
 ```
 
-`http://<公网IP>:7860/` 即可访问；要开 LLM 批注可以在页面上填 Key，或写进 `systemctl edit contracttrace` 的环境变量。
-域名、HTTPS、Docker、常见问题见 [docs/部署说明.md](docs/部署说明.md)。
+装完 `http://<公网IP>:7860/` 即可访问，systemd 托管、开机自启。记得在云厂商安全组放行该端口。
+域名、HTTPS、Docker、Key 优先级、常见问题见 [docs/部署说明.md](docs/部署说明.md)。
 
 ## 4. 怎么验收（对应赛题的三项要点）
 
