@@ -382,6 +382,9 @@ def detect_manual_facts(text, schema, current, use_llm=True):
     for c in facts_in_text(text):
         f = current.get(c.key) or {}
         old = [str(v) for v in f.get("values", [])]
+        if is_placeholder(c.value):
+            # 条款里写“未知/待补/【待确认】”不算确定，别当成一次人工确认
+            continue
         if c.key in keys and str(c.value) not in old:
             hits.append(dict(key=c.key, value=_norm(c.key, str(c.value)),
                              label=f.get("label") or keys[c.key]["label"]))
@@ -649,9 +652,6 @@ def extract_candidates(evs):
                     val = _norm(spec["key"], raw)
                     if val in ("", None):
                         continue
-                    # 占位词不是取值：未知 / 待补 / 【待确认】 / N/A 都不算确认
-                    if is_placeholder(val):
-                        continue
                     window = text[max(0, m.start() - 45): m.end() + 45]
                     # 金额类：违约金、赔偿、保证金、定金不是合同总价
                     if spec["key"] == "price" and any(
@@ -662,7 +662,9 @@ def extract_candidates(evs):
                     pos = any(re.search(c, window) for c in CONFIRM_PATS)
                     # 合同草稿本身不算“已确认”：那是对方发来的待审稿
                     # 律师在合同草稿里手动改并确认的内容，直接算已确认
-                    confirmed = (ev.kind == "用户确认") or bool(pos and not neg and ev.kind != "合同")
+                    confirmed = ((not is_placeholder(val))
+                                 and ((ev.kind == "用户确认")
+                                      or bool(pos and not neg and ev.kind != "合同")))
                     cands.append(Candidate(spec["key"], val, ev, quote, confirmed,
                                            WEIGHT.get(ev.kind, 1)))
     # 同一来源同一取值只保留一次（多个正则命中同一句话）
@@ -696,7 +698,8 @@ def build_facts(evs, cands, schema=None):
         missing = False
         if key == "party_b":
             named = [c for c in cs if c.value not in ("全称待补", "全称待定")
-                     and not c.value.startswith("签约主体资料")]
+                     and not c.value.startswith("签约主体资料")
+                     and not is_placeholder(c.value)]
             if named:
                 best_value = named[0].value
             else:
@@ -707,7 +710,9 @@ def build_facts(evs, cands, schema=None):
         if key == "party_b":
             named_vals = []
             for c in cs:
-                if c.value not in ("全称待补", "全称待定") and not str(c.value).startswith("签约主体资料"):
+                if (c.value not in ("全称待补", "全称待定")
+                        and not str(c.value).startswith("签约主体资料")
+                        and not is_placeholder(c.value)):
                     if c.value not in named_vals:
                         named_vals.append(c.value)
             conflict = len(named_vals) > 1
