@@ -108,7 +108,8 @@ def render_evidence(f, limit=6):
         if others:
             inner = "".join(src_row(srcs[i], sub=True) for i in others)
             out.append(
-                f'<details class="more"><summary>更早的 {len(others)} 条相同说法（'
+                f'<details class="more"><summary><span class="caret">▶</span>'
+                f'隐藏的重复内容（{len(others)} 条：'
                 f'{"、".join(e(srcs[i]["eid"]) for i in others)}）</summary>{inner}</details>')
     rest = len(groups) - limit
     if rest > 0:
@@ -192,13 +193,15 @@ def risk_cell(risks):
     parts = []
     for r in risks:
         detail = f'<div class="mutedsmall">{e(r["detail"])}</div>' if r.get("detail") else ""
+        laws = "、".join(e(engine.LAW[l]["name"]) for l in r["laws"])
         parts.append(
             f'<div class="rf"><span class="pill {LEVEL.get(r["level"], "warn")}">{e(r["level"])}</span>'
             f'<b>{e(r["id"])}</b> {e(r["title"])}'
-            f'<div class="muted">{e(r["suggest"])}</div>{detail}</div>')
+            f'<div class="muted">{e(r["suggest"])}</div>{detail}'
+            f'<div class="mutedsmall">法律依据：{laws}</div></div>')
     return (f'<details class="rcell"><summary><span class="caret">▶</span>'
             f'<span class="rpill {level}">{len(risks)} 项{label}</span></summary>'
-            f'<div class="riskpop">{"".join(parts)}</div></details>')
+            f'<div class="riskinline">{"".join(parts)}</div></details>')
 
 
 def render_orphan_risks(tr):
@@ -414,7 +417,8 @@ details.ev > summary::-webkit-details-marker{display:none}
 details.ev[open] > summary .caret,.rcell[open] .caret{transform:rotate(90deg)}
 .caret{font-size:9px;color:#8a8474;display:inline-block;transition:transform .12s}
 details.more summary .caret{transform:none}
-td.risks{position:relative;width:132px;vertical-align:top}
+td.risks{vertical-align:top;width:236px;max-width:260px}
+table.facts.wide-risk td.risks{width:380px;max-width:440px}
 .okbox{display:inline-block;background:#dff0e6;color:#1f6b45;border-radius:3px;
 padding:3px 14px;font-size:12px;font-weight:600}
 .rpill{display:inline-block;border-radius:3px;padding:3px 10px;font-size:12px;font-weight:600}
@@ -422,11 +426,9 @@ padding:3px 14px;font-size:12px;font-weight:600}
 .rpill.warn{background:#fdf0d0;color:#8a6210}
 details.rcell summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}
 details.rcell summary::-webkit-details-marker{display:none}
-.riskpop{position:absolute;right:0;top:100%;width:400px;max-width:64vw;background:#fff;
-border:1px solid #d8d2c4;border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.16);
-padding:14px 16px;z-index:40;font-size:12.5px;line-height:1.65;text-align:left}
-.riskpop .rf{padding-bottom:10px;margin-bottom:10px;border-bottom:1px dashed #efece3}
-.riskpop .rf:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
+.riskinline{margin-top:10px;font-size:12.5px;line-height:1.65;text-align:left}
+.riskinline .rf{padding-bottom:9px;margin-bottom:9px;border-bottom:1px dashed #efece3}
+.riskinline .rf:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
 .mutedsmall{color:#8a8474;font-size:12px;margin-top:3px}
 .srchead{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .why{margin-top:5px;font-size:12px;color:#5a5447;background:#faf7ef;border-left:2px solid #d9c9a3;
@@ -504,6 +506,15 @@ function restoreScroll(){
   }catch(e){}
 }
 window.addEventListener('load', restoreScroll);
+document.addEventListener('DOMContentLoaded', function(){
+  var tbl = document.querySelector('table.facts');
+  if (!tbl) return;
+  document.querySelectorAll('details.rcell').forEach(function(d){
+    d.addEventListener('toggle', function(){
+      tbl.classList.toggle('wide-risk', !!document.querySelector('details.rcell[open]'));
+    });
+  });
+});
 (function(){
   function setupDrop(dzId, inputId, statusId){
     var dz=document.getElementById(dzId), fi=document.getElementById(inputId), st=document.getElementById(statusId);
