@@ -447,6 +447,10 @@ def render_apikey(kmsg="", kok=False):
 
 
 CSS = """
+.shared{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;
+padding:12px 14px;border:1px dashed #e6e1d5;border-radius:6px;background:#fbfaf6;
+font-size:12.5px;color:#5a5447}
+.shared b{color:#10241f}
 *{box-sizing:border-box}body{margin:0;background:#ffffff;color:#1a1a1a;
 font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 a{color:#0d4f4a}
@@ -762,6 +766,11 @@ def page(tr, flash="", ed="", tab=0, kmsg="", kok=False):
     <input type="file" id="files2" multiple accept=".docx,.pdf,.json,.md,.txt,.csv" hidden>
     <div class="muted" id="dzstatus2"></div>
   </div>
+  <div class="shared">
+    <span>材料是<b>全站共用</b>的一份：你换上来一批，别人打开看到的也是这一批。</span>
+    <a class="mini" href="/reset"
+       onclick="return confirm('恢复成赛题样例材料？当前这批材料会被清空，版本变更记录也会一起清掉。')">恢复为赛题样例</a>
+  </div>
 </div>
 <div class="panel">{render_apikey(kmsg, kok)}</div>
 <script>{JS}</script></body></html>"""
@@ -812,11 +821,13 @@ class H(BaseHTTPRequestHandler):
             engine.run(WORK, RUNS)
             self._send(303, "", extra={"Location": "/?flash=已重新生成：事实、条款、风险与变更单均已刷新"})
         elif u.path == "/reset":
-            ensure_work()
+            # 恢复演示：材料和运行快照一起清掉，重新从 资料/ 生成，避免和上一批比对出假的"变更"
             shutil.rmtree(WORK, ignore_errors=True)
+            shutil.rmtree(RUNS, ignore_errors=True)
             ensure_work()
             engine.run(WORK, RUNS)
-            self._send(303, "", extra={"Location": "/?flash=材料已恢复为初始状态"})
+            self._send(303, "", extra={"Location": "/?tab=3&flash="
+                                       + quote("已恢复为赛题样例材料")})
         elif u.path == "/download/docx":
             d = json.load(open(os.path.join(RUNS, "latest.json"), encoding="utf-8"))["dir"]
             p = os.path.join(d, "合同草稿.docx")
