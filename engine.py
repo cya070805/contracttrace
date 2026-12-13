@@ -375,7 +375,7 @@ def detect_manual_facts(text, schema, current, use_llm=True):
                 k = it.get("key")
                 v = str(it.get("value", "")).strip()
                 if k in keys and v and v not in ("待补", "待定", "【待补】", "【待定】", "-"):
-                    hits.append(dict(key=k, value=v, label=keys[k]["label"]))
+                    hits.append(dict(key=k, value=_norm(k, v), label=keys[k]["label"]))
             if hits:
                 return hits
     hits = []
@@ -383,7 +383,7 @@ def detect_manual_facts(text, schema, current, use_llm=True):
         f = current.get(c.key) or {}
         old = [str(v) for v in f.get("values", [])]
         if c.key in keys and str(c.value) not in old:
-            hits.append(dict(key=c.key, value=str(c.value),
+            hits.append(dict(key=c.key, value=_norm(c.key, str(c.value)),
                              label=f.get("label") or keys[c.key]["label"]))
     return hits
 
@@ -550,6 +550,18 @@ class Candidate:
     weight: int
 
 
+def _f(v, default=0.0):
+    """把事实取值读成数字：容忍 "0.05%"、"0.5％"、"1,200"、"120万元" 这些写法。"""
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        t = str(v).strip().replace(",", "").replace("，", "")
+        m = re.search(r"-?\d+(?:\.\d+)?", t)
+        return float(m.group(0)) if m else default
+    except (TypeError, ValueError):
+        return default
+
+
 def _norm(key, raw):
     v = raw.strip()
     if key in ("sign_date", "deliver"):
@@ -561,6 +573,9 @@ def _norm(key, raw):
         m = re.search(r"(\d+)", v)
         return int(m.group(1)) if m else v
     if key == "price":
+        m = re.search(r"(\d+(?:\.\d+)?)", v)
+        return float(m.group(1)) if m else v
+    if key == "penalty":
         m = re.search(r"(\d+(?:\.\d+)?)", v)
         return float(m.group(1)) if m else v
     if key == "onsite":
@@ -982,7 +997,7 @@ def detect_risks(evs, facts):
 
     # R04 单边违约金
     pen = facts.get("penalty")
-    if pen and float(pen["value"]) >= 0.1:
+    if pen and _f(pen["value"]) >= 0.1:
         add("R04", "仅约定甲方逾期 0.5%/日 违约金，乙方延期却“另行协商”", "高",
             ["A01", "A03"], ["585", "577"], "C6",
             "改为双方对等费率并设上限，年化 182.5% 明显高于损失，存在被调整的风险",

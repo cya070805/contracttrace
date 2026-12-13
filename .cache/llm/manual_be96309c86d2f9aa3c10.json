@@ -1,0 +1,12 @@
+{
+ "facts": [
+  {
+   "key": "penalty",
+   "value": "0.05%"
+  },
+  {
+   "key": "onsite",
+   "value": "2小时"
+  }
+ ]
+}

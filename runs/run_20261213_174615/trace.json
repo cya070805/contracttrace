@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T16:34:00",
+  "generated_at": "2026-12-13T17:46:15",
   "materials_dir": "D:\\上海理工大学\\大一\\学校项目\\小浣熊比赛项目\\资料",
   "scenario": "园区配套服务合同签署前事实清点",
   "schema": [
@@ -1161,15 +1161,15 @@
       "key": "penalty",
       "label": "甲方逾期违约金",
       "unit": "%/日",
-      "value": "0.5",
-      "decision": "0.5",
+      "value": 0.5,
+      "decision": 0.5,
       "decision_reason": "取最新且证据权重最高的说法",
       "status": "已确认",
       "confirmed": false,
       "conflict": false,
       "missing": false,
       "values": [
-        "0.5"
+        0.5
       ],
       "sources": [
         {
@@ -1744,7 +1744,7 @@
       "note": "把倒排时间与前置条件写进正文，避免“带病签署”"
     }
   ],
-  "version": "v8.163400",
+  "version": "v8.174615",
   "diff": {
     "changed": [],
     "added": [],

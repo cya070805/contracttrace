@@ -673,12 +673,11 @@ def file_row(name):
     size_s = f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B"
     ext = os.path.splitext(name)[1].lower().lstrip(".")
     icon = {"docx": "📄", "pdf": "📕", "json": "🧾", "md": "📝", "txt": "📝", "csv": "📊"}.get(ext, "📄")
-    editable = ext in ("md", "json", "txt", "csv")
-    edit = (f'<a class="mini" href="/?ed={quote(name)}#edit">编辑</a>' if editable
-            else '<span class="mini off">只读</span>')
+    # 材料本身不支持网页上原地改：要改就追加一版新文件（版本链才干净）
+    keep = '<span class="mini off" title="材料只读，要改请追加一版新文件">只读</span>'
     return (f'<div class="frow"><span class="fic">{icon}</span>'
             f'<span class="fname">{e(name)}</span>'
-            f'<span class="fsize">{size_s}</span>{edit}'
+            f'<span class="fsize">{size_s}</span>{keep}'
             f'<form method="post" action="/delete" class="inline" '
             f'onsubmit="return confirm(\'删除这份材料并重新分析？\')">'
             f'<input type="hidden" name="f" value="{e(name)}">'
