@@ -1,0 +1,5 @@
+{
+  "api_key": "sk-在这里填你的 key",
+  "base_url": "https://api.deepseek.com/chat/completions",
+  "model": "deepseek-chat"
+}

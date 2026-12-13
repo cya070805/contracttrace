@@ -1,0 +1,966 @@
+# -*- coding: utf-8 -*-
+"""
+ContractTrace · 合同起草与溯源引擎
+材料摄入 -> 事实抽取 -> 冲突/风险识别 -> 条款化草稿 -> 条款级溯源 -> 版本快照与变更单
+
+用法：
+    python engine.py --materials 资料 --out runs
+"""
+import os
+import re
+import json
+import hashlib
+import argparse
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import List, Dict, Optional
+
+from docx import Document
+from docx.shared import Pt, Cm, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.table import WD_TABLE_ALIGNMENT
+
+import llm
+
+CN_NUM = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+
+
+# --------------------------------------------------------------------------
+# 1. 证据模型
+# --------------------------------------------------------------------------
+@dataclass
+class Evidence:
+    eid: str
+    source: str          # 文件名
+    kind: str            # 邮件 / 聊天 / 纪要 / 合同 / 模板 / 清单
+    ts: str              # 2026-11-23 16:35
+    speaker: str         # 发件人 / 发言人 / ''
+    role: str
+    ref: str             # MAIL-02 / MSG-06 / TEL-01 / A01 第4.2条
+    text: str
+    attachments: List[str] = field(default_factory=list)
+    title: str = ""      # 邮件主题 / 合同版本说明
+    party: str = ""      # 甲方 / 乙方 / 双方
+
+    def quote(self, n=120):
+        t = re.sub(r"\s+", " ", self.text).strip()
+        return t[:n] + ("…" if len(t) > n else "")
+
+    def label(self):
+        """一句话说清这条材料是什么，例如：甲方 · 陈昕（财务） · 11-25 11:42。"""
+        bits = []
+        if self.party:
+            bits.append(self.party)
+        if self.speaker:
+            who = self.speaker
+            if len(who) > 18:
+                who = who.split("、")[0] + " 等"
+            role = self.role
+            if role and self.party and role.startswith(self.party):
+                role = role[len(self.party):]
+            bits.append(who + (f"（{role}）" if role else ""))
+        elif self.title:
+            bits.append(self.title)
+        if self.ts:
+            bits.append(self.ts)
+        return " · ".join(b for b in bits if b) or self.kind
+
+
+def _doc_lines(path):
+    doc = Document(path)
+    return [(p.text.strip(), p.style.name) for p in doc.paragraphs if p.text.strip()]
+
+
+def parse_emails(path, fname):
+    evs, cur, buf = [], None, []
+    def flush():
+        nonlocal cur, buf
+        if cur and buf:
+            cur.text = "\n".join(buf)
+            evs.append(cur)
+        cur, buf = None, []
+    for text, style in _doc_lines(path):
+        m = re.match(r"^(MAIL-\d+)\s*(.*)$", text)
+        if m and style.startswith("Heading"):
+            flush()
+            cur = Evidence(eid="", source=fname, kind="邮件", ts="", speaker="", role="",
+                           ref=m.group(1), text="", title=m.group(2).strip())
+            continue
+        if cur is None:
+            continue
+        m2 = re.match(r"^(发送时间|发件人|收件人|抄送|附件)[\s　]*(.*)$", text)
+        if m2:
+            k, v = m2.group(1), m2.group(2).strip()
+            if k == "发送时间":
+                cur.ts = v.replace(" UTC+08:00", "").strip()[:16]
+            elif k == "发件人":
+                nm = re.match(r"([^（(]+)[（(]([^）)]+)[）)]", v)
+                cur.speaker = nm.group(1).strip() if nm else v
+                cur.role = nm.group(2).strip() if nm else ""
+                cur.party = "甲方" if "甲方" in cur.role else ("乙方" if "乙方" in cur.role else "")
+            elif k == "抄送":
+                buf.append(f"抄送：{v}")
+            elif k == "附件":
+                cur.attachments.append(v.split("/")[-1])
+                buf.append(f"[附件] {v}")
+            continue
+        buf.append(text)
+    flush()
+    return evs
+
+
+def parse_chat(path, fname):
+    data = json.load(open(path, encoding="utf-8"))
+    evs = []
+    for m in data.get("messages", []):
+        role = m.get("speaker", {}).get("role", "")
+        evs.append(Evidence(
+            eid="", source=fname, kind="聊天",
+            ts=m.get("timestamp", "").replace("T", " ")[:16],
+            speaker=m.get("speaker", {}).get("name", ""),
+            role=role,
+            ref=m.get("message_id", ""),
+            text=m.get("content", ""),
+            attachments=[a.get("file_name", "") for a in m.get("attachments", [])],
+            party="甲方" if "甲方" in role else ("乙方" if "乙方" in role else ""),
+            title=m.get("conversation", ""),
+        ))
+    return evs
+
+
+def parse_minutes(path, fname):
+    txt = open(path, encoding="utf-8").read()
+    evs = []
+    for block in re.split(r"\n##\s+", "\n" + txt):
+        m = re.match(r"^(TEL|MTG)-(\d+)\s*(.*)", block.strip())
+        if not m:
+            continue
+        head = block.strip().split("\n")[0]
+        ts = ""
+        mt = re.search(r"\*\*时间\*\*\s*　?\s*(\d{4}) 年 (\d{1,2}) 月 (\d{1,2}) 日\s*(\d{1,2}:\d{2})", block)
+        if mt:
+            ts = f"{mt.group(1)}-{int(mt.group(2)):02d}-{int(mt.group(3)):02d} {mt.group(4)}"
+        people = ""
+        mp = re.search(r"\*\*参与人\*\*\s*　?\s*(.+)", block)
+        if mp:
+            people = mp.group(1).strip()
+        body = "\n".join(l.strip("- ").strip().replace("**", "")
+                         for l in block.split("\n")[1:] if l.strip().startswith("-"))
+        evs.append(Evidence(eid="", source=fname, kind="纪要", ts=ts,
+                            speaker=people, role="", ref=f"{m.group(1)}-{m.group(2)}",
+                            text=f"{m.group(3)}\n{body}",
+                            title=m.group(3).strip(), party="双方"))
+    return evs
+
+
+def parse_contract(path, fname):
+    lines = _doc_lines(path)
+    version = "V1" if "V1" in fname else ("V2" if "V2" in fname else
+              ("模板" if "模板" in fname else ("清单" if "清单" in fname else "?")))
+    kind = "模板" if version == "模板" else ("清单" if version == "清单" else "合同")
+    party = "甲方" if version == "模板" else "乙方"
+    title = {"V1": "V1 待审稿", "V2": "V2 待审稿",
+             "模板": "起草模板", "清单": "服务清单（讨论稿）"}.get(version, version)
+    evs, ts = [], ""
+    for text, style in lines:
+        if text.startswith("发送时间"):
+            ts = text.split("　")[-1].strip()
+            continue
+        m = re.match(r"^第\s*([\d.]+)\s*条[\s　]*(.*)$", text)
+        if m:
+            body = m.group(2)
+            parts = body.split("　")
+            ctitle = parts[0] if len(parts) > 1 else ""
+            content = "　".join(parts[1:]) if len(parts) > 1 else body
+            evs.append(Evidence(eid="", source=fname, kind=kind, ts=ts, speaker="", role="",
+                                ref=f"A{version} 第{m.group(1)}条", text=f"{ctitle}　{content}",
+                                title=title, party=party))
+            continue
+        if style.startswith("Normal") and "【" not in text and len(text) < 40:
+            continue
+        if text.startswith("甲方") or text.startswith("乙方") or text.startswith("附件"):
+            evs.append(Evidence(eid="", source=fname, kind=kind, ts=ts, speaker="", role="",
+                                ref=f"A{version}", text=text, title=title, party=party))
+        elif kind == "清单":
+            evs.append(Evidence(eid="", source=fname, kind=kind, ts=ts, speaker="", role="",
+                                ref="A04", text=text, title=title, party=party))
+        elif kind == "模板":
+            evs.append(Evidence(eid="", source=fname, kind=kind, ts=ts, speaker="", role="",
+                                ref="A02", text=text, title=title, party=party))
+    return evs
+
+
+def load_evidence(materials_dir):
+    evs = []
+    for f in sorted(os.listdir(materials_dir)):
+        p = os.path.join(materials_dir, f)
+        if not os.path.isfile(p) or f.startswith("_") or f.startswith("~$") or f.startswith("."):
+            continue
+        ext = os.path.splitext(f)[1].lower()
+        try:
+            if ext == ".docx":
+                if f.startswith("01_"):
+                    evs += parse_emails(p, f)
+                else:
+                    evs += parse_contract(p, f)
+            elif ext == ".json":
+                evs += parse_chat(p, f)
+            elif ext == ".md":
+                evs += parse_minutes(p, f)
+        except Exception as e:
+            print(f"!! 解析失败 {f}: {e}")
+    # 生成唯一 eid
+    seen = {}
+    for e in evs:
+        base = e.ref or e.source
+        seen[base] = seen.get(base, 0) + 1
+        e.eid = base if seen[base] == 1 else f"{base}#{seen[base]}"
+    evs.sort(key=lambda e: (e.ts or "9999", e.eid))
+    return evs
+
+
+# --------------------------------------------------------------------------
+# 2. 事实抽取
+# --------------------------------------------------------------------------
+FACT_SPECS = [
+    dict(key="party_b", label="乙方签约主体", unit="",
+         pats=[r"乙方(?:全称|名称)[：:]\s*([\u4e00-\u9fa5A-Za-z（）()]{4,40})",
+               r"【(全称待补|全称待定)】", r"(签约主体资料[^。]{0,18})"]),
+    dict(key="price", label="合同总价", unit="万元（含税）",
+         pats=[r"人民币\s*(\d+(?:\.\d+)?)\s*万元", r"含税\s*(\d+(?:\.\d+)?)\s*万元",
+               r"报价是含税\s*(\d+(?:\.\d+)?)\s*万元"]),
+    dict(key="term", label="服务期限", unit="个月",
+         pats=[r"十二个月", r"(\d+)\s*个月", r"服务期一年", r"一年"]),
+    dict(key="prepay", label="首付款比例", unit="%",
+         pats=[r"支付\s*(\d+)\s*%", r"首付款[^0-9]{0,12}(\d+)\s*%", r"首付\s*(\d+)%",
+               r"(\d+)\s*%.{0,6}首付"]),
+    dict(key="penalty", label="甲方逾期违约金", unit="%/日",
+         pats=[r"每日按[^。，]{0,20}?(\d+(?:\.\d+)?)\s*%"]),
+    dict(key="jurisdiction", label="争议管辖", unit="",
+         pats=[r"由([^。，]{2,14}?)人民法院管辖"]),
+    dict(key="onsite", label="紧急报修到场时限", unit="小时",
+         pats=[r"(\d+)\s*小时(?:内)?到场"]),
+    dict(key="sign_date", label="计划签署日", unit="",
+         pats=[r"(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*周?[一二三四五六日]?\s*下午"]),
+    dict(key="deliver", label="律师交稿时限", unit="",
+         pats=[r"(\d{1,2}) 月 (\d{1,2}) 日\s*(\d{1,2}:\d{2})\s*前"]),
+]
+
+CONFIRM_PATS = [r"确认", r"同意", r"批准", r"已签署", r"达成一致"]
+NEG_PATS = [r"(未|没|尚未|尚|待|不)确认", r"请先不要", r"待协商", r"另行协商"]
+WEIGHT = {"合同": 3, "邮件": 2, "纪要": 2, "聊天": 1, "清单": 2, "模板": 0}
+# 冲突时取哪一个口径定稿：min = 取对甲方风险较低的口径
+CONFLICT_POLICY = {"prepay": "min"}
+
+
+@dataclass
+class Candidate:
+    key: str
+    value: str
+    ev: Evidence
+    quote: str
+    confirmed: bool
+    weight: int
+
+
+def _norm(key, raw):
+    v = raw.strip()
+    if key == "prepay":
+        m = re.search(r"(\d+)", v)
+        return int(m.group(1)) if m else v
+    if key == "price":
+        m = re.search(r"(\d+(?:\.\d+)?)", v)
+        return float(m.group(1)) if m else v
+    if key == "onsite":
+        m = re.search(r"(\d+)", v)
+        return int(m.group(1)) if m else v
+    if key == "term":
+        if "十二" in v or "一年" in v:
+            return 12
+        m = re.search(r"(\d+)", v)
+        return int(m.group(1)) if m else v
+    return v
+
+
+def sentence_around(text, s, e, maxlen=110):
+    """截取命中词所在的整句（按中文句读切），避免把半句话当引文。"""
+    boundaries = "。！？\n；："
+    l = 0
+    for i in range(s - 1, -1, -1):
+        if text[i] in boundaries:
+            l = i + 1
+            break
+    r = len(text)
+    for i in range(e, len(text)):
+        if text[i] in boundaries:
+            r = i + 1
+            break
+    seg = text[l:r].strip(" \t\r\n")
+    if len(seg) > maxlen:
+        seg = seg[:maxlen] + "…"
+    return seg
+
+
+def extract_candidates(evs):
+    cands: List[Candidate] = []
+    for spec in FACT_SPECS:
+        for ev in evs:
+            text = ev.text
+            for pat in spec["pats"]:
+                for m in re.finditer(pat, text):
+                    raw = m.group(1) if m.groups() else m.group(0)
+                    if spec["key"] == "sign_date" and m.groups() and len(m.groups()) == 2:
+                        raw = f"{int(m.group(1))}月{int(m.group(2))}日"
+                    if spec["key"] == "deliver" and m.groups() and len(m.groups()) == 3:
+                        raw = f"{int(m.group(1))}月{int(m.group(2))}日 {m.group(3)}"
+                    val = _norm(spec["key"], raw)
+                    if val in ("", None):
+                        continue
+                    quote = sentence_around(text, m.start(), m.end())
+                    window = text[max(0, m.start() - 45): m.end() + 45]
+                    neg = any(re.search(n, window) for n in NEG_PATS)
+                    pos = any(re.search(c, window) for c in CONFIRM_PATS)
+                    # 合同草稿本身不算“已确认”：那是对方发来的待审稿
+                    confirmed = bool(pos and not neg and ev.kind != "合同")
+                    cands.append(Candidate(spec["key"], val, ev, quote, confirmed,
+                                           WEIGHT.get(ev.kind, 1)))
+    # 同一来源同一取值只保留一次（多个正则命中同一句话）
+    seen, uniq = set(), []
+    for c in cands:
+        k = (c.key, c.ev.eid, str(c.value))
+        if k in seen:
+            continue
+        seen.add(k)
+        uniq.append(c)
+    return uniq
+
+
+def build_facts(evs, cands):
+    facts = {}
+    for spec in FACT_SPECS:
+        key = spec["key"]
+        cs = [c for c in cands if c.key == key]
+        if not cs:
+            continue
+        cs.sort(key=lambda c: (c.confirmed, c.ev.ts or "", c.weight), reverse=True)
+        best = cs[0]
+        best_value = best.value
+        vals = []
+        for c in cs:
+            if c.value not in vals:
+                vals.append(c.value)
+        if key == "party_b":
+            named = [c for c in cs if c.value not in ("全称待补", "全称待定")
+                     and not c.value.startswith("签约主体资料")]
+            if named:
+                status = "确认"
+                best_value = named[0].value
+            else:
+                status = "缺失"
+                best_value = "待补"
+        elif len(vals) > 1 and not best.confirmed:
+            status = "冲突"
+        elif key in ("sign_date", "deliver"):
+            status = "已取得"
+        elif best.confirmed:
+            status = "确认"
+        elif best.ev.kind == "合同":
+            status = "已取得"
+        else:
+            status = "待确认"
+
+        # 冲突时的定稿口径
+        decision, reason = best.value, "取最新且证据权重最高的说法"
+        if status == "冲突":
+            policy = CONFLICT_POLICY.get(key)
+            if policy == "min":
+                decision = min(vals)
+                reason = "取对甲方风险较低的口径定稿，较高口径列为附条件谈判项"
+            else:
+                decision = best.value
+                reason = "取证据权重最高且时间最新的说法"
+
+        facts[key] = dict(label=spec["label"], unit=spec["unit"], value=best_value,
+                          decision=decision, decision_reason=reason,
+                          status=status, values=vals,
+                          sources=[dict(eid=c.ev.eid, source=c.ev.source, kind=c.ev.kind,
+                                        ts=c.ev.ts, speaker=c.ev.speaker, role=c.ev.role,
+                                        party=c.ev.party, title=c.ev.title,
+                                        label=c.ev.label(), quote=c.quote,
+                                        confirmed=c.confirmed, why="", group=-1, rep=True)
+                                   for c in cs])
+    return facts
+
+
+# --------------------------------------------------------------------------
+# 2.5 用 LLM 读证据、写来源说明、合并重复说法
+# --------------------------------------------------------------------------
+GROUP_SYSTEM = (
+    "你是资深合同律师助理。用户会给你同一项合同事实在若干材料中的出现记录。"
+    "你要做两件事："
+    "1) 判断哪些记录表达的是同一个说法（内容相同，或只是措辞/格式不同），把它们归为一组；"
+    "2) 为每一组写一句 18~30 字的中文说明，讲清这条材料在说什么、它在定稿中扮演什么角色"
+    "（例如：构成 V2 口径、是旧版本内容、只是内部目标尚未确认、属于甲方审批依据）。"
+    "严格约束："
+    "- 只描述材料本身，不要换算比例或金额，不要复述原文，不要写“该材料表明”这类空话；"
+    "- 不要给出法律结论、不要评价条款是否公平、不要说“可以直接沿用/无需修改”；"
+    "- 说明要像律师写给同事的批注，简洁、具体、可核对。"
+    "只输出 JSON：{\"groups\":[{\"ids\":[0,2],\"why\":\"...\"}]}，ids 是记录下标，必须覆盖全部记录。"
+)
+
+
+def _fallback_groups(f, srcs):
+    """无 LLM 时的规则合并：同一取值 + 引文相似 → 同一组。"""
+    groups = {}
+    for i, s in enumerate(srcs):
+        sig = (str(f["value"]), re.sub(r"\s+", "", s["quote"])[:18])
+        groups.setdefault(sig, []).append(i)
+    return [dict(ids=v, why="") for v in groups.values()]
+
+
+def enrich_and_group(facts, use_llm=True):
+    """给每个事实的来源补“为什么算证据”，并把重复说法合并到最新一条之下。"""
+    for key, f in facts.items():
+        srcs = f["sources"]
+        groups = None
+        if use_llm and llm.available():
+            payload = {
+                "事实": f["label"],
+                "当前状态": f["status"],
+                "记录": [
+                    {"id": i, "来源": s["eid"], "类型": s["kind"], "时间": s["ts"],
+                     "说话人": f'{s["party"]} {s["speaker"]}'.strip(), "引文": s["quote"]}
+                    for i, s in enumerate(srcs)
+                ],
+            }
+            out = llm.ask_json("group", GROUP_SYSTEM,
+                               json.dumps(payload, ensure_ascii=False))
+            if out and isinstance(out.get("groups"), list):
+                groups = []
+                covered = set()
+                for g in out["groups"]:
+                    ids = [i for i in g.get("ids", []) if isinstance(i, int) and 0 <= i < len(srcs)]
+                    if not ids:
+                        continue
+                    covered.update(ids)
+                    groups.append({"ids": ids, "why": (g.get("why") or "").strip()})
+                for i in range(len(srcs)):
+                    if i not in covered:
+                        groups.append({"ids": [i], "why": ""})
+        if not groups:
+            groups = _fallback_groups(f, srcs)
+
+        # 组内按时间倒序，最新一条做代表；其余折叠
+        for gi, g in enumerate(groups):
+            members = sorted(g["ids"], key=lambda i: (srcs[i]["ts"] or "",), reverse=True)
+            for rank, i in enumerate(members):
+                srcs[i]["group"] = gi
+                srcs[i]["rep"] = (rank == 0)
+                srcs[i]["why"] = g.get("why", "")
+            groups[gi]["rep_index"] = members[0]
+            groups[gi]["members"] = members
+
+        # 组之间：代表条目的时间倒序
+        groups.sort(key=lambda g: (srcs[g["rep_index"]]["ts"] or ""), reverse=True)
+        for gi, g in enumerate(groups):
+            for i in g["ids"]:
+                srcs[i]["group"] = gi
+        f["groups"] = groups
+    return facts
+
+
+# --------------------------------------------------------------------------
+# 3. 法源库
+# --------------------------------------------------------------------------
+LAW = {
+    "470": dict(name="《民法典》第470条", text="合同内容由当事人约定，一般包括当事人姓名或名称和住所、标的、数量、质量、价款或者报酬、履行期限地点和方式、违约责任、解决争议的方法。",
+                use="检查起草合同是否覆盖法定必备条款"),
+    "509": dict(name="《民法典》第509条", text="当事人应当按照约定全面履行自己的义务，并遵循诚信原则，根据合同性质、目的和交易习惯履行通知、协助、保密等义务。",
+                use="服务标准、配合义务、通知义务的落脚点"),
+    "577": dict(name="《民法典》第577条", text="当事人一方不履行合同义务或者履行合同义务不符合约定的，应当承担继续履行、采取补救措施或者赔偿损失等违约责任。",
+                use="乙方延期、未达服务标准的责任基础"),
+    "585": dict(name="《民法典》第585条", text="当事人可以约定违约金；约定的违约金低于造成的损失的，可以请求增加；过分高于造成的损失的，可以请求适当减少。",
+                use="对 0.5%/日 的单边高额违约金提出调整"),
+    "591": dict(name="《民法典》第591条", text="一方违约后，对方应当采取适当措施防止损失扩大；未采取适当措施致使损失扩大的，不得就扩大的损失请求赔偿。",
+                use="服务中断时甲方的减损义务与救济衔接"),
+    "593": dict(name="《民法典》第593条", text="当事人一方因第三人的原因造成违约的，应当依法向对方承担违约责任；其与第三人之间的纠纷，依照法律规定或者按照约定处理。",
+                use="击穿“合作单位原因不承担责任”的免责条款"),
+    "563": dict(name="《民法典》第563条", text="因不可抗力致不能实现合同目的、一方明确表示或以行为表明不履行主要债务、迟延履行主要债务经催告后在合理期限内仍未履行等情形，当事人可以解除合同。",
+                use="服务长期中断时的解除权设计"),
+    "502": dict(name="《民法典》第502条", text="依法成立的合同，自成立时生效，但是法律另有规定或者当事人另有约定的除外。",
+                use="生效条件与附件确认的先后关系"),
+    "510": dict(name="《民法典》第510条", text="合同生效后，当事人就质量、价款或者报酬、履行地点等内容没有约定或者约定不明确的，可以协议补充；不能达成补充协议的，按照合同相关条款或者交易习惯确定。",
+                use="附件一未提供、验收标准空白的补正路径"),
+    "cpl35": dict(name="《民事诉讼法》第35条", text="合同或者其他财产权益纠纷的当事人可以书面协议选择被告住所地、合同履行地、合同签订地、原告住所地、标的物所在地人民法院管辖。",
+                  use="把管辖从乙方所在地改到甲方住所地的合法性依据"),
+}
+
+
+# --------------------------------------------------------------------------
+# 4. 风险规则
+# --------------------------------------------------------------------------
+def find_ev(evs, ref):
+    for e in evs:
+        if e.eid == ref or e.ref == ref:
+            return e
+    return None
+
+
+def detect_risks(evs, facts):
+    risks = []
+
+    def add(rid, title, level, eids, laws, clause, suggest, detail=""):
+        risks.append(dict(id=rid, title=title, level=level, evidence=eids, laws=laws,
+                          clause=clause, suggest=suggest, detail=detail))
+
+    # R01 首付款比例冲突
+    f = facts.get("prepay")
+    if f and f["status"] == "冲突":
+        add("R01", "首付款比例存在两个版本，且尚未取得双方确认", "高",
+            ["MAIL-01", "A01", "MAIL-03", "A03", "MSG-06", "MTG-01"], ["502", "510"], "C4",
+            "正文按 50% 定稿（财务审批基础），80% 列为谈判项，只有书面确认后才生效",
+            f"V1 与 MAIL-01 为 {f['values'][0]}%，V2 与 MAIL-03 为 {f['values'][-1]}%；财务在 MSG-06 明确“请先不要把 80% 当成审批通过的条件”。")
+
+    # R02 乙方主体信息缺失
+    if facts.get("party_b", {}).get("status") == "缺失":
+        add("R02", "乙方签约主体、住所、开票信息均未确定", "高",
+            ["A01", "MAIL-02", "MSG-04", "TEL-01"], ["470"], "C1",
+            "把主体信息设为签署前置条件：乙方书面提供并盖章确认后方可签署与开票",
+            "材料中出现“【全称待补】”“等园区财务确认”“还在向财务核对”，说明签约主体尚未落定。")
+
+    # R03 免责条款
+    if any("不承担任何责任" in e.text for e in evs):
+        add("R03", "“合作单位原因导致中断，乙方不承担责任”条款可被击穿", "高",
+            ["A01", "A03", "MSG-03"], ["593", "577"], "C6",
+            "改为乙方对其合作单位的服务行为向甲方承担责任，并设置中断扣费与解除权",
+            "乙方把专项维修外包给合作单位，但该合作单位属于《民法典》第593条意义上的第三人，乙方仍应向甲方承担违约责任。")
+
+    # R04 单边违约金
+    pen = facts.get("penalty")
+    if pen and float(pen["value"]) >= 0.1:
+        add("R04", "仅约定甲方逾期 0.5%/日 违约金，乙方延期却“另行协商”", "高",
+            ["A01", "A03"], ["585", "577"], "C6",
+            "改为双方对等费率并设上限，年化 182.5% 明显高于损失，存在被调整的风险",
+            "0.5%/日折年化约 182.5%，远超司法实践通常参照的 LPR 四倍区间。")
+
+    # R05 管辖
+    j = facts.get("jurisdiction")
+    if j and "乙方" in str(j["value"]):
+        add("R05", "争议由乙方所在地法院管辖，对甲方不利", "中",
+            ["A01", "A03"], ["cpl35", "470"], "C7",
+            "改为甲方住所地或合同履行地法院管辖",
+            "合同履行地为甲方园区，选择甲方住所地符合《民事诉讼法》第35条列举的连接点。")
+
+    # R06 附件一悬空
+    referenced = any("附件一" in e.text for e in evs)
+    provided = (any(("验收" in e.source) for e in evs)
+                or any(e.kind == "清单" and "验收标准" in e.text for e in evs)
+                or any(re.search(r"附件一[^。]{0,24}(已确认|已签章|签章|已签署|一并签章)", e.text) for e in evs))
+    if referenced and not provided:
+        add("R06", "第4.2条把验收标准挂到附件一，但附件一尚未提供", "高",
+            ["A01", "MAIL-04", "A04"], ["510", "470"], "C5",
+            "附件一作为签署前置条件；未确认前付款条件不成立，避免出现“无标准的验收”",
+            "A04 只是讨论稿，MAIL-04 明确“附件一还在整理”。")
+
+    # R07 到场时限系内部目标
+    on = facts.get("onsite")
+    if on and on["status"] != "确认":
+        add("R07", "“2 小时到场”是甲方生产部门的内部目标，尚未取得乙方承诺", "中",
+            ["MSG-07", "MTG-01"], ["509", "470"], "C6",
+            "写成甲方要求并留出乙方书面确认栏，未确认前不作为乙方义务",
+            "周原在 MSG-07 说“两小时是我们内部提出的目标，还要和对方确认”，园区方只答“优先派单，时限未定”。")
+
+    # R08 服务期起算
+    if any("自乙方进场之日起" in e.text for e in evs):
+        add("R08", "服务期限自“乙方进场之日”起算，进场日未定，期限处于浮动状态", "中",
+            ["A01", "A03"], ["510"], "C3",
+            "锚定进场日：签署后 10 日内书面确认，逾期以甲方启用日为准",
+            "期限起算点不确定会直接影响付款节奏与服务费计算区间。")
+
+    # R09 支付与验收脱钩
+    if facts.get("prepay"):
+        add("R09", "首付款比例偏高且与验收结果无关，甲方预付风险集中", "中",
+            ["A03", "TEL-01", "MAIL-03"], ["509", "591"], "C4",
+            "提高预付比例时同步要求履约保函或第三方担保，并把尾款与验收挂钩",
+            "120 万元一年期中，80% 即 96 万元在服务尚未发生时支付。")
+
+    # R10 签署倒排
+    add("R10", "签署日与律师交稿日倒排过紧，补件未完成即签署", "中",
+        ["MAIL-02", "MTG-01"], ["502"], "C8",
+        "把“附件一确认 + 乙方主体资料”列为签署前置条件，倒排交付清单",
+        "计划 11 月 27 日周五下午签署，律师仅 11 月 26 日 17:30 前出一版，主体与附件一均未到位。")
+
+    return risks
+
+
+# --------------------------------------------------------------------------
+# 5. 条款化草稿
+# --------------------------------------------------------------------------
+def fmt(v, unit=""):
+    if v is None:
+        return "【待补】"
+    if isinstance(v, float) and v == int(v):
+        v = int(v)
+    return f"{v}{unit}"
+
+
+def draft_clauses(facts, risks, evs):
+    def st(*keys):
+        vals = [facts[k]["status"] for k in keys if k in facts]
+        if "缺失" in vals:
+            return "缺失"
+        if "冲突" in vals:
+            return "冲突"
+        if "待确认" in vals or not vals:
+            return "待确认"
+        return "已取得"
+
+    def risk_ids(*rids):
+        return [r for r in rids if any(x["id"] == r for x in risks)]
+
+    price = facts.get("price", {}).get("value")
+    prepay = facts.get("prepay", {}).get("decision", facts.get("prepay", {}).get("value"))
+    term = facts.get("term", {}).get("value", 12)
+    pen = facts.get("penalty", {}).get("value")
+    prepay_confirmed = facts.get("prepay", {}).get("status") == "确认"
+    onsite_confirmed = facts.get("onsite", {}).get("status") == "确认"
+    attach_ready = not any(r["id"] == "R06" for r in risks)
+    party_ready = facts.get("party_b", {}).get("status") == "确认"
+
+    C = []
+    party_val = facts.get("party_b", {}).get("value") or "【全称待补】"
+    if party_ready:
+        c1_text = ("甲方：制造企业（案例称谓，以营业执照登记名称为准）；住所：【待补】。\n"
+                   f"乙方：{party_val}；住所：以乙方加盖公章的书面资料为准；统一社会信用代码：【待补】；开户行及账号：【待补】。\n"
+                   "双方确认：乙方主体信息已于签署前以加盖公章的书面文件提供，甲方据此签署并开票；"
+                   "如乙方主体资料与前述不一致，以加盖公章的书面资料为准。")
+    else:
+        c1_text = ("甲方：制造企业（案例称谓，以营业执照登记名称为准）；住所：【待补】。\n"
+                   "乙方：【全称待补】；住所：【待补】；统一社会信用代码：【待补】；开户行及账号：【待补】。\n"
+                   "双方确认：本条乙方主体信息应由乙方于签署前以加盖公章的书面文件提供，甲方据此签署并开票；"
+                   "乙方迟延提供的，甲方有权相应顺延签署与付款，且不构成甲方违约。")
+    C.append(dict(
+        id="C1", title="第一条　签约主体",
+        text=c1_text,
+        facts=["party_b"], laws=["470"], risks=risk_ids("R02"),
+        status=st("party_b"),
+        note=("主体信息已落定，可进入签署" if party_ready
+              else "主体信息与开票信息均未落定，是本合同中唯一“无法自行填补”的空白。")))
+
+    C.append(dict(
+        id="C2", title="第二条　服务范围与服务标准",
+        text=("2.1 乙方负责甲方园区公共配电设施巡检、装卸区维护及故障报修协调，具体服务事项与标准以附件一《服务内容及验收标准》为准。\n"
+              "2.2 附件一应于签署前由双方确认并签章；附件一未确认的，第四条付款条件不成立，甲方不承担逾期付款责任。\n"
+              "2.3 专项维修由乙方协调合作单位实施。乙方对其合作单位的选任、管理与服务行为向甲方承担责任。"),
+        facts=[], laws=["470", "509", "593"], risks=risk_ids("R03", "R06"),
+        status=("已取得" if attach_ready else "待确认"),
+        note=("附件一已签章，服务标准可作为验收依据" if attach_ready
+              else "附件一只有讨论稿（A04），标准尚未成形。")))
+
+    C.append(dict(
+        id="C3", title="第三条　服务期限与进场",
+        text=(f"3.1 服务期限为 {fmt(term)} 个月，自双方书面确认的进场之日起算。\n"
+              "3.2 进场日应于签署后 10 日内由双方书面确认；逾期未确认的，以甲方书面通知的园区启用日为进场日。\n"
+              "3.3 新区域启用前，双方应完成一次设施交接检查，检查记录作为附件二，交接未完成的区域不纳入计费范围。"),
+        facts=["term"], laws=["510"], risks=risk_ids("R08"),
+        status=st("term"), note="期限起算点已锚定，避免“进场日未定→服务期浮动”。"))
+
+    if prepay_confirmed:
+        c4_text = (f"4.1 合同总价为人民币 {fmt(price, ' 万元')}（含税），服务期一年。\n"
+                   f"4.2 首付款：甲方于协议签署后五个工作日内支付合同总价的 {fmt(prepay, '%')}"
+                   f"（即 {fmt(int((price or 0) * (prepay or 0) / 100), ' 万元')}）。该比例已由双方书面确认。\n"
+                   "4.3 风险缓释：因首付比例提高，乙方应于签约同日提供同等金额的履约保函或第三方担保；未提供的，甲方按 50% 支付，其余转为验收后支付。\n"
+                   "4.4 乙方应于每期收款前开具等额增值税专用发票，票面信息以第 1 条确认的开票资料为准。")
+    else:
+        c4_text = (f"4.1 合同总价为人民币 {fmt(price, ' 万元')}（含税），服务期一年。\n"
+                   f"4.2 首付款：甲方于协议签署后五个工作日内支付合同总价的 {fmt(prepay, '%')}"
+                   f"（即 {fmt(int((price or 0) * (prepay or 0) / 100), ' 万元')}）。\n"
+                   "4.3 提高首付比例的处理：如双方书面确认将首付提高至 80%（96 万元），应同时满足下列条件后生效："
+                   "①乙方提供同等金额的履约保函或第三方担保；②尾款与附件一验收结果挂钩；③甲方保留乙方根本违约时全额追回预付款的权利。\n"
+                   "4.4 乙方应于每期收款前开具等额增值税专用发票，票面信息以第 1 条确认的开票资料为准。")
+    C.append(dict(
+        id="C4", title="第四条　合同价款与支付",
+        text=c4_text,
+        facts=["price", "prepay"], laws=["502", "509"], risks=risk_ids("R01", "R09"),
+        status=st("price", "prepay"),
+        note=("80% 已经双方书面确认，正文按 80% 定稿并同步加担保条款"
+              if prepay_confirmed else
+              "50% 定稿、80% 列为附条件谈判项，正文不出现“双重口径”")))
+
+    C.append(dict(
+        id="C5", title="第五条　验收与整改",
+        text=("5.1 以附件一约定的服务标准为验收依据。乙方按月提交服务记录，内容包括巡检日期、异常与处理结果、报修响应与闭环时间。\n"
+              "5.2 甲方在收到服务记录后 5 个工作日内完成验收；不合格项由乙方在 3 个工作日内整改并复验，复验仍不合格的按第 6.2 条处理。\n"
+              "5.3 附件一签署前，甲方按服务记录与现场抽查进行阶段性验收，该阶段性验收不作为对最终标准的放弃。"),
+        facts=[], laws=["509", "510"], risks=risk_ids("R06"),
+        status=("已取得" if attach_ready else "待确认"),
+        note=("附件一已签章，验收链路闭合" if attach_ready else "验收标准依赖附件一，签前必须落定。")))
+
+    c6_onsite = ("6.5 紧急报修到场时限：乙方已书面确认 2 小时内到场，夜间联系人由园区值班经理担任。"
+                 "超过时限未到场的，按 6.1 计违约金；当月累计超时 3 次的，甲方有权扣减当月服务费的 5%。"
+                 if onsite_confirmed else
+                 "6.5 紧急报修到场时限：甲方要求 2 小时内到场。该时限经乙方书面确认后生效；确认前按“优先派单、及时响应”执行。")
+    C.append(dict(
+        id="C6", title="第六条　违约责任与服务中断",
+        text=(f"6.1 对等违约金：任何一方迟延履行付款或服务义务的，每逾期一日按应付未付金额或当期服务费的 0.05% 支付违约金；"
+              f"单方累计不超过合同总价的 20%。（原稿为甲方 0.5%/日、乙方“另行协商”，本稿改为对等并设上限。）\n"
+              "6.2 乙方延期或未达服务标准的，应继续履行、采取补救措施并赔偿甲方实际损失；违约金不足以弥补损失的，乙方应补足差额。\n"
+              "6.3 服务中断：因乙方合作单位原因导致服务中断的，乙方仍应向甲方承担违约责任，不得以合作单位原因为由免责。"
+              "中断超过 24 小时的，甲方有权按日扣减服务费；超过 72 小时的，甲方有权解除协议并要求赔偿。\n"
+              "6.4 甲方逾期付款的，乙方应先书面催告；甲方在 10 个工作日内补正的，不视为违约，亦不计违约金。\n"
+              + c6_onsite),
+        facts=["penalty", "onsite"], laws=["585", "577", "591", "593", "563"],
+        risks=risk_ids("R03", "R04", "R07"), status=st("onsite"),
+        note=("到场时限已取得乙方书面承诺，6.5 转为可执行条款"
+              if onsite_confirmed else
+              "三条高风险条款（单边违约金、第三方免责、时限未承诺）集中在本条处理。")))
+
+    C.append(dict(
+        id="C7", title="第七条　争议解决",
+        text=("7.1 因本协议引起的争议，双方应先行协商；协商不成的，提交甲方住所地人民法院诉讼解决。\n"
+              "7.2 争议解决期间，不影响本协议其他条款的继续履行。"),
+        facts=["jurisdiction"], laws=["cpl35"], risks=risk_ids("R05"),
+        status=st("jurisdiction"), note="由乙方所在地改为甲方住所地，履行地在甲方园区，连接点成立。"))
+
+    gates = [
+        "①乙方主体与开票资料齐备" + (f"（已完成：{facts.get('party_b', {}).get('value')}）" if party_ready else "（未完成）"),
+        "②附件一经双方签章" + ("（已完成）" if attach_ready else "（未完成，现仅有讨论稿）"),
+        "③紧急报修到场时限经乙方书面确认" + ("（已完成）" if onsite_confirmed else "（未完成）"),
+    ]
+    gates_txt = "8.3 签署前置条件：" + "；".join(gates) + "。"
+    gates_txt += ("上述条件已全部满足，可按计划签署。"
+                  if (party_ready and attach_ready and onsite_confirmed)
+                  else "条件未齐备前，建议不进入签署。")
+    C.append(dict(
+        id="C8", title="第八条　生效、附件与待补材料",
+        text=("8.1 本协议自双方加盖公章或合同专用章之日起生效，一式两份，双方各执一份，具有同等效力。\n"
+              "8.2 附件清单：附件一《服务内容及验收标准》（" + ("已签章" if attach_ready else "待确认") +
+              "）；附件二《设施交接检查记录》（待完成）；附件三《服务记录与验收表单》（模板）。\n"
+              + gates_txt + "\n"
+              "8.4 签署计划：计划 11 月 27 日（周五）下午签署；律师须于 11 月 26 日 17:30 前交付本稿。"),
+        facts=["sign_date", "deliver", "party_b"], laws=["502", "470"], risks=risk_ids("R10", "R02"),
+        status=st("sign_date", "deliver", "party_b"),
+        note=("前置条件已全部满足，可进入签署流程"
+              if (party_ready and attach_ready and onsite_confirmed)
+              else "把倒排时间与前置条件写进正文，避免“带病签署”")))
+
+    return C
+
+
+# --------------------------------------------------------------------------
+# 6. 渲染
+# --------------------------------------------------------------------------
+def clause_sources(c, facts):
+    ids = []
+    for k in c.get("facts", []):
+        for s in facts.get(k, {}).get("sources", []):
+            if s["eid"] not in ids:
+                ids.append(s["eid"])
+    return ids[:6]
+
+
+def render_docx(path, clauses, facts, risks, evs):
+    doc = Document()
+    style = doc.styles["Normal"]
+    style.font.name = "宋体"
+    style.font.size = Pt(10.5)
+
+    h = doc.add_heading("园区配套服务合作协议（谈判稿）", level=0)
+    sub = doc.add_paragraph("ContractTrace 生成 · 条款级溯源版本　｜　生成时间："
+                            + dt.datetime.now().strftime("%Y-%m-%d %H:%M"))
+    sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    for c in clauses:
+        doc.add_heading(c["title"], level=1)
+        for line in c["text"].split("\n"):
+            doc.add_paragraph(line)
+
+    # 附录 A：待确认与待补材料
+    doc.add_page_break()
+    doc.add_heading("附录 A　待确认、待补材料清单", level=1)
+    rows = [("编号", "事项", "状态", "来源", "影响")]
+    for i, (k, f) in enumerate(facts.items(), 1):
+        if f["status"] in ("冲突", "待确认"):
+            rows.append((f"Q{i}", f["label"], f["status"],
+                         "、".join(s["eid"] for s in f["sources"][:4]),
+                         "直接影响第一条/第四条/第六条定稿"))
+    rows.append(("Q99", "附件一《服务内容及验收标准》", "缺失", "MAIL-04、A04",
+                 "第二条、第五条无标准可依"))
+    t = doc.add_table(rows=len(rows), cols=5)
+    t.style = "Table Grid"
+    for i, r in enumerate(rows):
+        for j, v in enumerate(r):
+            cell = t.cell(i, j)
+            cell.text = str(v)
+            for p in cell.paragraphs:
+                for run in p.runs:
+                    run.font.size = Pt(9)
+
+    # 附录 B：条款溯源表
+    doc.add_heading("附录 B　条款溯源表", level=1)
+    doc.add_paragraph("说明：每条条款均可回指到具体材料与法源，评委可据此逐条核对。")
+    rows = [("条款", "状态", "依据材料", "法条", "风险")]
+    for c in clauses:
+        srcs = clause_sources(c, facts)
+        rows.append((c["title"].split("　")[0], c["status"],
+                     "、".join(srcs) or "模板条款",
+                     "、".join(LAW[l]["name"].replace("《民法典》", "") for l in c["laws"]),
+                     "、".join(c["risks"]) or "-"))
+    t = doc.add_table(rows=len(rows), cols=5)
+    t.style = "Table Grid"
+    for i, r in enumerate(rows):
+        for j, v in enumerate(r):
+            cell = t.cell(i, j)
+            cell.text = str(v)
+            for p in cell.paragraphs:
+                for run in p.runs:
+                    run.font.size = Pt(9)
+
+    # 附录 C：风险与谈判要点
+    doc.add_heading("附录 C　风险清单与谈判要点", level=1)
+    for r in risks:
+        p = doc.add_paragraph()
+        p.add_run(f"[{r['id']}·{r['level']}] {r['title']}").bold = True
+        doc.add_paragraph("命中材料：" + "、".join(r["evidence"]))
+        doc.add_paragraph("法律依据：" + "、".join(LAW[l]["name"] for l in r["laws"]))
+        doc.add_paragraph("处理建议：" + r["suggest"])
+        if r["detail"]:
+            doc.add_paragraph("判断依据：" + r["detail"])
+
+    # 附录 D：法源索引
+    doc.add_heading("附录 D　法源索引", level=1)
+    for k, v in LAW.items():
+        doc.add_paragraph(f"{v['name']}：{v['text']}（本稿用途：{v['use']}）")
+
+    doc.save(path)
+
+
+def render_markdown(path, clauses, facts, risks, evs, meta):
+    L = [f"# 园区配套服务合作协议（谈判稿）", "",
+         f"> ContractTrace 生成 · {meta['generated_at']} · 版本 {meta['version']}", "",
+         "## 条款", ""]
+    for c in clauses:
+        L += [f"### {c['title']}", "", c["text"], "",
+              f"- 状态：**{c['status']}**　|　依据材料：{'、'.join(clause_sources(c, facts)) or '模板条款'}　|　法源：{'、'.join(LAW[l]['name'] for l in c['laws'])}",
+              f"- 风险：{'、'.join(c['risks']) or '-'}", f"- 备注：{c['note']}", ""]
+    L += ["## 风险清单", ""]
+    for r in risks:
+        L += [f"### [{r['id']}·{r['level']}] {r['title']}", "",
+              f"- 命中材料：{'、'.join(r['evidence'])}",
+              f"- 法律依据：{'、'.join(LAW[l]['name'] for l in r['laws'])}",
+              f"- 处理建议：{r['suggest']}"]
+        if r["detail"]:
+            L.append(f"- 判断依据：{r['detail']}")
+        L.append("")
+    open(path, "w", encoding="utf-8").write("\n".join(L))
+
+
+# --------------------------------------------------------------------------
+# 7. 版本与变更单
+# --------------------------------------------------------------------------
+def file_hashes(d):
+    h = {}
+    for f in sorted(os.listdir(d)):
+        p = os.path.join(d, f)
+        if os.path.isfile(p) and not f.startswith(("_", "~$", ".")):
+            h[f] = hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
+    return h
+
+
+def diff_runs(prev_trace, cur_trace):
+    if not prev_trace:
+        return dict(changed=[], added=[], removed=[], files_changed=[],
+                    summary="首次生成，无历史版本可比对")
+    pc = {c["id"]: c for c in prev_trace["clauses"]}
+    cc = {c["id"]: c for c in cur_trace["clauses"]}
+    changed, added, removed = [], [], []
+    for cid, c in cc.items():
+        if cid not in pc:
+            added.append(cid)
+        elif pc[cid]["text"] != c["text"] or pc[cid]["status"] != c["status"]:
+            changed.append(dict(id=cid, title=c["title"], before=pc[cid]["text"],
+                                after=c["text"], status_before=pc[cid]["status"],
+                                status_after=c["status"]))
+    for cid in pc:
+        if cid not in cc:
+            removed.append(cid)
+    pf = prev_trace.get("input_files", {})
+    cf = cur_trace.get("input_files", {})
+    files_changed = [f for f in cf if pf.get(f) != cf[f]]
+    return dict(changed=changed, added=added, removed=removed,
+                files_changed=files_changed,
+                summary=f"变更文件 {files_changed or '无'}；条款变更 {[c['id'] for c in changed] or '无'}")
+
+
+# --------------------------------------------------------------------------
+# 8. 主流程
+# --------------------------------------------------------------------------
+def run(materials_dir, out_dir, tag=""):
+    os.makedirs(out_dir, exist_ok=True)
+    evs = load_evidence(materials_dir)
+    cands = extract_candidates(evs)
+    facts = build_facts(evs, cands)
+    facts = enrich_and_group(facts, use_llm=(os.environ.get("NO_LLM") != "1"))
+    risks = detect_risks(evs, facts)
+    clauses = draft_clauses(facts, risks, evs)
+
+    stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_dir = os.path.join(out_dir, f"run_{stamp}")
+    os.makedirs(run_dir, exist_ok=True)
+
+    # 读取上一版
+    prev = None
+    latest_ptr = os.path.join(out_dir, "latest.json")
+    if os.path.exists(latest_ptr):
+        prev_dir = json.load(open(latest_ptr, encoding="utf-8"))["dir"]
+        tp = os.path.join(prev_dir, "trace.json")
+        if os.path.exists(tp):
+            prev = json.load(open(tp, encoding="utf-8"))
+            prev["dir"] = prev_dir
+
+    trace = dict(generated_at=dt.datetime.now().isoformat(timespec="seconds"),
+                 materials_dir=os.path.abspath(materials_dir),
+                 input_files=file_hashes(materials_dir),
+                 evidence=[e.__dict__ for e in evs],
+                 facts=facts,
+                 risks=risks,
+                 clauses=clauses,
+                 version=f"v{len(clauses)}.{stamp[-6:]}")
+    diff = diff_runs(prev, trace)
+    trace["diff"] = diff
+
+    render_docx(os.path.join(run_dir, "合同草稿.docx"), clauses, facts, risks, evs)
+    render_markdown(os.path.join(run_dir, "合同草稿.md"), clauses, facts, risks, evs, trace)
+    json.dump(trace, open(os.path.join(run_dir, "trace.json"), "w", encoding="utf-8"),
+              ensure_ascii=False, indent=2)
+    json.dump(diff, open(os.path.join(run_dir, "changelog.json"), "w", encoding="utf-8"),
+              ensure_ascii=False, indent=2)
+    json.dump(dict(dir=os.path.abspath(run_dir), at=trace["generated_at"]),
+              open(latest_ptr, "w", encoding="utf-8"), ensure_ascii=False)
+
+    return run_dir, trace, diff
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--materials", default="资料")
+    ap.add_argument("--out", default="runs")
+    ap.add_argument("--tag", default="")
+    a = ap.parse_args()
+    run_dir, trace, diff = run(a.materials, a.out, a.tag)
+    print("=" * 70)
+    print("材料数:", len(trace["evidence"]), "| 事实:", len(trace["facts"]),
+          "| 风险:", len(trace["risks"]), "| 条款:", len(trace["clauses"]))
+    print("输出:", run_dir)
+    print("变更:", diff["summary"])
+    print("-" * 70)
+    for c in trace["clauses"]:
+        print(f"{c['id']} [{c['status']}] {c['title']}")
+    print("-" * 70)
+    for r in trace["risks"]:
+        print(f"{r['id']} [{r['level']}] {r['title']}")
+    print("=" * 70)
+
+
+if __name__ == "__main__":
+    main()

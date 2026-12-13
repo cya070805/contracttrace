@@ -1,0 +1,27 @@
+# 密钥与本地生成物，不入库
+config.json
+
+__pycache__/
+*.pyc
+
+# 运行时生成的材料副本与临时结果
+资料_在线/
+runs_test/
+
+# 打包产物
+dist/
+
+# 开发期一次性脚本
+probe_llm.py
+inspect_facts.py
+
+*.log
+.DS_Store
+
+# 早期阅读截图与开发脚本
+p0*.png
+crop_test.png
+dump.py
+extract.py
+_dump.txt
+材料包_01.zip
