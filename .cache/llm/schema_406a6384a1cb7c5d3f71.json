@@ -1,0 +1,53 @@
+{
+ "scenario": "设备采购合同签署前清点",
+ "facts": [
+  {
+   "key": "party_a",
+   "label": "甲方名称",
+   "unit": "",
+   "why": "主体写错合同对错人"
+  },
+  {
+   "key": "party_b",
+   "label": "乙方名称",
+   "unit": "",
+   "why": "供方主体错无法追责"
+  },
+  {
+   "key": "price",
+   "label": "合同总价",
+   "unit": "万元",
+   "why": "总价错付款金额全错"
+  },
+  {
+   "key": "prepay",
+   "label": "预付比例",
+   "unit": "%",
+   "why": "比例错多付或少付"
+  },
+  {
+   "key": "deliver",
+   "label": "交货日期",
+   "unit": "日",
+   "why": "日期错逾期认定有争议"
+  },
+  {
+   "key": "term",
+   "label": "质保期限",
+   "unit": "个月",
+   "why": "期限错尾款条件不清"
+  },
+  {
+   "key": "penalty",
+   "label": "逾期违约金",
+   "unit": "%",
+   "why": "比例错索赔金额算错"
+  },
+  {
+   "key": "jurisdiction",
+   "label": "管辖法院",
+   "unit": "",
+   "why": "地点错诉讼跑错法院"
+  }
+ ]
+}

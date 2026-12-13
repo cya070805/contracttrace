@@ -73,6 +73,14 @@ def num(v):
     return str(v)
 
 
+def fmt_val(v, unit=""):
+    """值 + 单位；如果值本身已经带了单位就不再重复。"""
+    s = num(v)
+    if unit and not str(s).endswith(unit):
+        s = f"{s}{unit}"
+    return s
+
+
 def pills(status):
     return f'<span class="pill {PILL.get(status, "warn")}">{e(status)}</span>'
 
@@ -170,7 +178,7 @@ def render_facts(tr):
         rows.append(f"""
 <tr>
   <td class="k">{e(f["label"])}</td>
-  <td class="v"><b>{e(num(f["value"]))}</b><span class="muted">{e(f["unit"])}</span></td>
+  <td class="v"><b>{e(fmt_val(f["value"], f.get("unit", "")))}</b></td>
   <td>{pills(f["status"])}</td>
   <td class="srcs">{srcs}{hint}</td>
 </tr>""")
@@ -315,6 +323,22 @@ select{padding:8px;border:1px solid #ddd8cc;border-radius:4px;font:inherit;backg
 .drop{border:2px dashed #cbc4b4;border-radius:8px;background:#fff;padding:34px;text-align:center;
 cursor:pointer;transition:.15s;margin-bottom:10px}
 .drop:hover,.drop.over{border-color:#0d4f4a;background:#f2f7f5}
+.drop.small{padding:20px;margin-top:6px}
+.drop.small b{font-size:14px}
+.filelist{border:1px solid #e6e1d5;border-radius:6px;background:#fff;margin-bottom:10px;overflow:hidden}
+.frow{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid #f1ede2;font-size:13px}
+.frow:first-child{border-top:0}
+.fic{width:18px;text-align:center}
+.fname{flex:1;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;word-break:break-all}
+.fsize{color:#8a8474;font-size:12px;width:62px;text-align:right}
+.mini{font-size:12px;padding:3px 10px;border-radius:3px;border:1px solid #d8d2c4;background:#fff;
+color:#10241f;cursor:pointer;text-decoration:none;white-space:nowrap}
+.mini:hover{background:#f2f7f5;border-color:#0d4f4a}
+.mini.off{color:#b5ae9f;border-color:#eee;cursor:default;background:#faf9f5}
+.mini.danger{color:#9c2f21;border-color:#f0d0cb}
+.mini.danger:hover{background:#fbe0dd;border-color:#9c2f21}
+.inline{display:inline;margin:0}
+.edname{font-size:13px;color:#5a5447}
 .drop b{display:block;font-size:15px;margin-bottom:6px;color:#10241f}
 h3.sec{font-size:15px;margin:26px 0 8px;color:#10241f}
 .footer{color:#8a8474;font-size:12px;padding:0 32px 40px}
@@ -326,27 +350,54 @@ document.querySelectorAll('.tabs button').forEach((b,j)=>b.classList.toggle('on'
 function loadMat(f){fetch('/api/material?f='+encodeURIComponent(f)).then(r=>r.text())
  .then(t=>{document.getElementById('mt').value=t;});}
 (function(){
-  var dz=document.getElementById('drop'), fi=document.getElementById('files'), st=document.getElementById('dzstatus');
-  if(!dz||!fi) return;
-  dz.addEventListener('click',function(){fi.click();});
-  ['dragenter','dragover'].forEach(function(t){dz.addEventListener(t,function(e){e.preventDefault();dz.classList.add('over');});});
-  ['dragleave','drop'].forEach(function(t){dz.addEventListener(t,function(e){e.preventDefault();dz.classList.remove('over');});});
-  dz.addEventListener('drop',function(e){upload(e.dataTransfer.files);});
-  fi.addEventListener('change',function(){upload(fi.files);});
-  function upload(files){
-    if(!files||!files.length) return;
-    var fd=new FormData();
-    for(var i=0;i<files.length;i++) fd.append('files',files[i],files[i].name);
-    st.textContent='正在上传并分析…（首次约 10~30 秒）';
-    dz.style.opacity=.6;
-    fetch('/upload',{method:'POST',body:fd}).then(function(){location.href='/?uploaded=1';})
-      .catch(function(){st.textContent='上传失败，请重试';dz.style.opacity=1;});
+  function setupDrop(dzId, inputId, statusId){
+    var dz=document.getElementById(dzId), fi=document.getElementById(inputId), st=document.getElementById(statusId);
+    if(!dz||!fi) return;
+    var mode=dz.getAttribute('data-mode')||'append';
+    dz.addEventListener('click',function(e){ if(e.target===fi) return; fi.click(); });
+    ['dragenter','dragover'].forEach(function(t){dz.addEventListener(t,function(e){e.preventDefault();dz.classList.add('over');});});
+    ['dragleave','drop'].forEach(function(t){dz.addEventListener(t,function(e){e.preventDefault();dz.classList.remove('over');});});
+    dz.addEventListener('drop',function(e){upload(e.dataTransfer.files);});
+    fi.addEventListener('change',function(){upload(fi.files);});
+    function upload(files){
+      if(!files||!files.length) return;
+      var fd=new FormData();
+      for(var i=0;i<files.length;i++) fd.append('files',files[i],files[i].name);
+      st.textContent='正在上传并分析…（首次约 10~30 秒）';
+      dz.style.opacity=.6;
+      fetch('/upload?mode='+mode,{method:'POST',body:fd})
+        .then(function(){location.href='/?mode='+mode;})
+        .catch(function(){st.textContent='上传失败，请重试';dz.style.opacity=1;});
+    }
   }
+  setupDrop('drop','files','dzstatus');
+  setupDrop('drop2','files2','dzstatus2');
 })();
 """
 
 
-def page(tr, flash=""):
+def file_row(name):
+    p = os.path.join(WORK, name)
+    try:
+        size = os.path.getsize(p)
+    except OSError:
+        size = 0
+    size_s = f"{size / 1024:.0f} KB" if size >= 1024 else f"{size} B"
+    ext = os.path.splitext(name)[1].lower().lstrip(".")
+    icon = {"docx": "📄", "pdf": "📕", "json": "🧾", "md": "📝", "txt": "📝", "csv": "📊"}.get(ext, "📄")
+    editable = ext in ("md", "json", "txt", "csv")
+    edit = (f'<a class="mini" href="/?ed={quote(name)}#edit">编辑</a>' if editable
+            else '<span class="mini off">只读</span>')
+    return (f'<div class="frow"><span class="fic">{icon}</span>'
+            f'<span class="fname">{e(name)}</span>'
+            f'<span class="fsize">{size_s}</span>{edit}'
+            f'<form method="post" action="/delete" class="inline" '
+            f'onsubmit="return confirm(\'删除这份材料并重新分析？\')">'
+            f'<input type="hidden" name="f" value="{e(name)}">'
+            f'<button class="mini danger" type="submit">删除</button></form></div>')
+
+
+def page(tr, flash="", ed=""):
     if not tr:
         return f"<html><body style='font-family:sans-serif;padding:40px'>尚未生成，请先运行 engine.py</body></html>"
     d = tr.get("diff") or {}
@@ -362,28 +413,32 @@ def page(tr, flash=""):
     green = len([f for f in tr["facts"].values() if f["status"] == "已确认"])
     scenario = tr.get("scenario") or "未判定场景"
     t = dt.datetime.fromisoformat(tr["generated_at"]).strftime("%Y-%m-%d %H:%M")
-    text_files = [x for x in sorted(os.listdir(WORK))
-                  if x.lower().endswith((".md", ".json", ".txt", ".csv"))]
-    first = ("03_电话及会议纪要.md" if "03_电话及会议纪要.md" in text_files
-             else (text_files[0] if text_files else ""))
-    opts = "".join(f'<option value="{e(x)}"{" selected" if x == first else ""}>{e(x)}</option>'
-                   for x in text_files)
-    if text_files:
+    try:
+        files = [x for x in sorted(os.listdir(WORK)) if not x.startswith(("_", "."))]
+    except OSError:
+        files = []
+    file_rows = "".join(file_row(x) for x in files) or '<div class="empty">当前没有材料</div>'
+    editable = [x for x in files if x.lower().endswith((".md", ".json", ".txt", ".csv"))]
+    default_ed = ("03_电话及会议纪要.md" if "03_电话及会议纪要.md" in editable
+                  else (editable[0] if editable else ""))
+    cur = ed if (ed and ed in editable) else default_ed
+    if cur:
         try:
-            content = open(os.path.join(WORK, first), encoding="utf-8").read()
+            content = open(os.path.join(WORK, cur), encoding="utf-8").read()
         except Exception:
             content = ""
         editor_html = f"""<form method="post" action="/edit">
     <div class="row">
-      <select id="mf" name="f" onchange="loadMat(this.value)">{opts}</select>
-      <button class="btn" type="submit">保存并重新生成</button>
-      <span class="muted">改完保存：事实、条款、风险、变更单会一起重算</span>
+      <span class="edname">正在编辑：<b>{e(cur)}</b></span>
+      <button class="btn" type="submit">保存并重新分析</button>
+      <span class="muted">只重算受影响的事实与条款，并生成变更单</span>
     </div>
+    <input type="hidden" name="f" value="{e(cur)}">
     <textarea class="editor" id="mt" name="text">{e(content)}</textarea>
   </form>"""
     else:
-        editor_html = ('<div class="empty">当前材料只有 Word/PDF，没有可直接编辑的文本文件；'
-                       '改材料请重新上传，或点「恢复初始材料」。</div>')
+        editor_html = ('<div class="empty">当前材料里没有可直接编辑的文本文件'
+                       '（Word/PDF 只能查看，不能原地改）。</div>')
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>ContractTrace · 园区配套服务合作协议</title><style>{CSS}</style></head><body>
 <div class="top">
@@ -402,7 +457,7 @@ def page(tr, flash=""):
   <button onclick="tab(1,this)">事实与来源</button>
   <button onclick="tab(2,this)">冲突与风险</button>
   <button onclick="tab(3,this)">版本变更</button>
-  <button onclick="tab(4,this)">上传与编辑</button>
+  <button onclick="tab(4,this)">材料管理</button>
 </div>
 <div class="panel on">
   <div class="stats">
@@ -419,17 +474,28 @@ def page(tr, flash=""):
 <div class="panel">{render_risks(tr)}</div>
 <div class="panel">{render_diff(tr)}</div>
 <div class="panel">
-  <h3 class="sec">上传材料，重新分析</h3>
-  <p class="muted">支持 .docx / .pdf / .json / .md / .txt（只要文字，不要扫描件）。上传后会替换当前材料：
-    先由 LLM 判定场景，再决定这次需要确认哪些事实。</p>
-  <div class="drop" id="drop">
-    <b>把文件拖到这里</b>
+  <h3 class="sec">① 上传一批新材料（重新开始）</h3>
+  <p class="muted">换一批材料时用这里：会<b>清空当前这批</b>，重新判定场景、重新决定要确认哪些事实。
+    支持 .docx / .pdf / .json / .md / .txt（只要文字，不要扫描件）。</p>
+  <div class="drop" id="drop" data-mode="replace">
+    <b>把新材料拖到这里</b>
     <div class="muted">或点击选择文件（可多选）</div>
     <input type="file" id="files" multiple accept=".docx,.pdf,.json,.md,.txt,.csv" hidden>
     <div class="muted" id="dzstatus"></div>
   </div>
-  <p class="muted">上传前可先看 <a href="/?reset=1">恢复初始材料</a>。</p>
-  <h3 class="sec">或者，直接改一段材料</h3>
+
+  <h3 class="sec">② 当前这批材料（{len(files)} 份）</h3>
+  <p class="muted">在这一批里面增删、或者原地改某一份——改完只重算受影响的部分，并生成变更单。
+    也可以 <a href="/?reset=1">恢复成赛题样例</a>。</p>
+  <div class="filelist">{file_rows}</div>
+  <div class="drop small" id="drop2" data-mode="append">
+    <b>＋ 再加几份到这个分析里</b>
+    <div class="muted">追加不会清空已有材料（可多选）</div>
+    <input type="file" id="files2" multiple accept=".docx,.pdf,.json,.md,.txt,.csv" hidden>
+    <div class="muted" id="dzstatus2"></div>
+  </div>
+
+  <h3 class="sec" id="edit">③ 原地改一份材料</h3>
   {editor_html}
 </div>
 <div class="footer">ContractTrace · 初赛原型 · 材料来源：小浣熊杯 FDE 黑客松 · 题号 01</div>
@@ -462,9 +528,14 @@ class H(BaseHTTPRequestHandler):
                 self._send(303, "", extra={"Location": "/?flash=" + quote("材料已恢复为赛题样例")})
                 return
             flash = q.get("flash", [""])[0]
-            if not flash and q.get("uploaded"):
-                flash = "材料已上传并完成分析"
-            self._send(200, page(latest(), flash))
+            if not flash:
+                mode = q.get("mode", [""])[0]
+                if mode == "replace":
+                    flash = "已用新材料重新开始分析"
+                elif mode == "append":
+                    flash = "已把新文件加进当前这批材料并重新分析"
+            ed = q.get("ed", [""])[0]
+            self._send(200, page(latest(), flash, ed))
         elif u.path == "/rerun":
             ensure_work()
             engine.run(WORK, RUNS)
@@ -496,17 +567,30 @@ class H(BaseHTTPRequestHandler):
             self._send(404, "not found")
 
     def do_POST(self):
-        path = urlparse(self.path).path
+        u = urlparse(self.path)
+        path = u.path
+        q = parse_qs(u.query)
         n = int(self.headers.get("Content-Length", 0))
         raw = self.rfile.read(n)
         if path == "/upload":
-            self._handle_upload(raw)
+            self._handle_upload(raw, q.get("mode", ["replace"])[0])
             return
         body = raw.decode("utf-8")
         parts = dict(p.split("=", 1) for p in body.split("&") if "=" in p)
         fn = unquote_plus(parts.get("f", "03_电话及会议纪要.md"))
-        txt = unquote_plus(parts.get("text", ""))
         ensure_work()
+
+        if path == "/delete":
+            target = os.path.join(WORK, os.path.basename(fn))
+            if os.path.exists(target):
+                os.remove(target)
+            _, tr, diff = engine.run(WORK, RUNS)
+            self._send(303, "", extra={"Location": "/?flash=" + quote(
+                f"已删除 {fn}　剩余 {len([x for x in os.listdir(WORK) if not x.startswith('_')])} 份材料"
+                f"　识别事实 {len(tr['facts'])} 项")})
+            return
+
+        txt = unquote_plus(parts.get("text", ""))
         if fn.endswith(".json"):
             try:
                 json.loads(txt)
@@ -516,11 +600,11 @@ class H(BaseHTTPRequestHandler):
         with open(os.path.join(WORK, fn), "w", encoding="utf-8") as f:
             f.write(txt)
         _, tr, diff = engine.run(WORK, RUNS)
-        msg = (f"已保存 {fn} 并重新生成：影响条款 {('、'.join(c['id'] for c in diff['changed'])) or '无'}"
+        msg = (f"已保存 {fn} 并重新分析：影响条款 {('、'.join(c['id'] for c in diff['changed'])) or '无'}"
                if diff["changed"] else f"已保存 {fn}，条款未发生变化")
-        self._send(303, "", extra={"Location": "/?flash=" + quote(msg)})
+        self._send(303, "", extra={"Location": "/?flash=" + quote(msg) + "&ed=" + quote(fn)})
 
-    def _handle_upload(self, raw):
+    def _handle_upload(self, raw, mode="replace"):
         ctype = self.headers.get("Content-Type", "")
         files = parse_upload(raw, ctype)
         good = [(fn, data) for fn, data in files if fn.lower().endswith(ALLOWED) and data]
@@ -528,7 +612,8 @@ class H(BaseHTTPRequestHandler):
             self._send(303, "", extra={"Location": "/?flash=" + quote(
                 "没有识别到可用文件：只支持 .docx / .pdf / .json / .md / .txt")})
             return
-        shutil.rmtree(WORK, ignore_errors=True)
+        if mode == "replace":
+            shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
         names = []
         for fn, data in good:
@@ -536,15 +621,18 @@ class H(BaseHTTPRequestHandler):
             with open(os.path.join(WORK, safe), "wb") as f:
                 f.write(data)
             names.append(safe)
-        # 换材料 = 重开一段历史，不与上一组材料的快照比对
-        lp = os.path.join(RUNS, "latest.json")
-        if os.path.exists(lp):
-            os.remove(lp)
-        _, tr, _ = engine.run(WORK, RUNS)
-        msg = (f"已上传 {len(names)} 份材料：{'、'.join(names[:4])}"
-               f"{' 等' if len(names) > 4 else ''}　场景判定：{tr.get('scenario') or '—'}"
-               f"　识别事实 {len(tr['facts'])} 项")
-        self._send(303, "", extra={"Location": "/?flash=" + quote(msg)})
+        if mode == "replace":
+            # 换一批材料 = 重开一段历史，不与上一组的快照比对
+            lp = os.path.join(RUNS, "latest.json")
+            if os.path.exists(lp):
+                os.remove(lp)
+        _, tr, diff = engine.run(WORK, RUNS)
+        verb = "重新开始" if mode == "replace" else "追加到当前分析"
+        msg = (f"{verb}：{len(names)} 份材料（{'、'.join(names[:3])}{' 等' if len(names) > 3 else ''}）"
+               f"　场景：{tr.get('scenario') or '—'}　事实 {len(tr['facts'])} 项")
+        if mode == "append" and diff.get("changed"):
+            msg += f"　影响条款 {'、'.join(c['id'] for c in diff['changed'])}"
+        self._send(303, "", extra={"Location": "/?mode=" + mode + "&flash=" + quote(msg)})
 
     def log_message(self, fmt, *args):
         print(f"{dt.datetime.now():%H:%M:%S}  {fmt % args}")

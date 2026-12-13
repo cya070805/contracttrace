@@ -301,8 +301,7 @@ FACT_SPECS = [
     dict(key="term", label="服务期限", unit="个月",
          pats=[r"十二个月", r"(\d+)\s*个月", r"服务期一年", r"一年"]),
     dict(key="prepay", label="首付款比例", unit="%",
-         pats=[r"支付\s*(\d+)\s*%", r"首付款[^0-9]{0,12}(\d+)\s*%", r"首付\s*(\d+)%",
-               r"(\d+)\s*%.{0,6}首付"]),
+         pats=[r"首付款?[^0-9]{0,12}(\d+)\s*%", r"(\d+)\s*%.{0,8}首付", r"支付\s*(\d+)\s*%"]),
     dict(key="penalty", label="甲方逾期违约金", unit="%/日",
          pats=[r"每日按[^。，]{0,20}?(\d+(?:\.\d+)?)\s*%"]),
     dict(key="jurisdiction", label="争议管辖", unit="",
@@ -587,10 +586,27 @@ def propose_facts(evs):
 
 
 def merge_schema(base, proposed):
-    """内置要素 + LLM 提出的场景要素（按 key 去重，内置优先）。"""
-    keys = {s["key"] for s in base}
-    extra = [f for f in (proposed or {}).get("facts", []) if f["key"] not in keys]
-    return base + extra
+    """内置要素 + LLM 提出的场景要素。
+
+    同一个 key：保留内置的抽取规则，但**用 LLM 给的场景化名称/单位/理由**
+    （例如采购合同里 term 应叫"质保期"而不是"服务期限"）。
+    内置没有的 key：直接追加。
+    """
+    pf = {f["key"]: f for f in (proposed or {}).get("facts", [])}
+    out = []
+    for s in base:
+        p = pf.get(s["key"])
+        if p:
+            s2 = dict(s)
+            s2["label"] = p.get("label") or s["label"]
+            s2["unit"] = s.get("unit") or p.get("unit", "")
+            s2["why"] = p.get("why", "")
+            out.append(s2)
+        else:
+            out.append(dict(s))
+    base_keys = {s["key"] for s in base}
+    out += [f for k, f in pf.items() if k not in base_keys]
+    return out
 
 
 def enrich_and_group(facts, use_llm=True):
