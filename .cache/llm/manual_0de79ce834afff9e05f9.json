@@ -1,0 +1,16 @@
+{
+ "facts": [
+  {
+   "key": "price",
+   "value": "120"
+  },
+  {
+   "key": "term",
+   "value": "一年"
+  },
+  {
+   "key": "prepay",
+   "value": "50"
+  }
+ ]
+}

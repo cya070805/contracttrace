@@ -258,9 +258,14 @@ def load_manual_items(materials_dir):
     if not os.path.exists(p):
         return []
     try:
-        return json.load(open(p, encoding="utf-8")).get("items", [])
+        items = json.load(open(p, encoding="utf-8")).get("items", [])
     except Exception:
         return []
+    # 被撤回的更改所产生的人工确认，一并视为失效；恢复该次更改后自动回来
+    revoked = {r.get("id") for r in load_history(materials_dir) if r.get("revoked")}
+    if revoked:
+        items = [m for m in items if m.get("change") not in revoked]
+    return items
 
 
 def load_manual(materials_dir):
@@ -296,13 +301,24 @@ def next_change_id(items):
 
 
 def load_overrides(materials_dir):
-    """条款覆盖 = 变更历史里每条"直接修改"的最新 after；自动联动不写死。"""
+    """条款覆盖 = 变更历史里仍生效的"直接修改"的最新 after。
+
+    被撤回的记录不参与；如果撤回时留下了反向补丁（因为后面还有修改），
+    补丁最后叠加，保证"只回退这一次、保留后续"。
+    """
+    items = load_history(materials_dir)
     ov = {}
-    for rec in load_history(materials_dir):
-        for cid, snap in (rec.get("snapshots") or {}).items():
-            if snap.get("direct") and snap.get("after") is not None:
-                ov[cid] = {"text": snap["after"], "at": rec.get("at", "")}
-    if ov:
+    if items:
+        for rec in items:
+            if rec.get("revoked"):
+                continue
+            for cid, snap in (rec.get("snapshots") or {}).items():
+                if snap.get("direct") and snap.get("after") is not None:
+                    ov[cid] = {"text": snap["after"], "at": rec.get("at", "")}
+        for rec in items:
+            if rec.get("revoked") and rec.get("revert"):
+                for cid, txt in rec["revert"].items():
+                    ov[cid] = {"text": txt, "at": rec.get("revoked_at", "")}
         return ov
     p = os.path.join(materials_dir, OVERRIDE_FILE)
     if not os.path.exists(p):

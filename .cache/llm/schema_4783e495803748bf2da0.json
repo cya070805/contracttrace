@@ -1,0 +1,65 @@
+{
+ "scenario": "园区配套服务合作协议签署前清点",
+ "facts": [
+  {
+   "key": "party_b",
+   "label": "乙方全称",
+   "unit": "",
+   "why": "主体未定无法签章开票"
+  },
+  {
+   "key": "party_b_address",
+   "label": "乙方住所",
+   "unit": "",
+   "why": "住所空白影响送达与管辖"
+  },
+  {
+   "key": "price",
+   "label": "含税总价",
+   "unit": "万元",
+   "why": "总价未定无法审批付款"
+  },
+  {
+   "key": "prepay",
+   "label": "首付比例",
+   "unit": "%",
+   "why": "50%与80%未定，审批口径不一"
+  },
+  {
+   "key": "term",
+   "label": "服务期限",
+   "unit": "个月",
+   "why": "期限未定无法起算履约"
+  },
+  {
+   "key": "onsite",
+   "label": "进场日期",
+   "unit": "日",
+   "why": "进场日未定，期限无法起算"
+  },
+  {
+   "key": "service_scope",
+   "label": "服务范围",
+   "unit": "",
+   "why": "范围未定，履约边界不清"
+  },
+  {
+   "key": "acceptance",
+   "label": "验收标准",
+   "unit": "",
+   "why": "附件一缺失，验收无依据"
+  },
+  {
+   "key": "jurisdiction",
+   "label": "管辖法院",
+   "unit": "",
+   "why": "管辖地未定，争议成本不同"
+  },
+  {
+   "key": "sign_date",
+   "label": "签署日期",
+   "unit": "日",
+   "why": "签署日未定，付款起算不明"
+  }
+ ]
+}

@@ -154,7 +154,7 @@ def render_clauses(tr):
   <div class="note">律师提示：{e(c["note"])}</div>
   <details class="editc">
     <summary>✎ 编辑这一条</summary>
-    <form method="post" action="/clause">
+    <form method="post" action="/clause" onsubmit="keepScroll()">
       <input type="hidden" name="id" value="{e(c["id"])}">
       <textarea class="editor small" name="text">{e(c["text"])}</textarea>
       <div class="row">
@@ -243,6 +243,8 @@ def render_history(tr):
                 '保存后这里会出现第 1 次更改，可以逐次撤回。</div>')
     last_seq = {}
     for r in items:
+        if r.get("revoked"):
+            continue
         for cid in (r.get("snapshots") or {}):
             last_seq[cid] = r["seq"]
 
@@ -250,9 +252,9 @@ def render_history(tr):
     for r in reversed(items):
         seq = r["seq"]
         snaps = r.get("snapshots") or {}
-        later = any(last_seq.get(cid, 0) > seq for cid in snaps)
+        revoked = bool(r.get("revoked"))
+        later = (not revoked) and any(last_seq.get(cid, 0) > seq for cid in snaps)
         direct = snaps.get(r.get("clause"))
-        kind = "撤回" if r.get("kind") == "undo" else "修改"
         if direct:
             left, right = diff_block(direct.get("before", ""), direct.get("after", ""))
             diff_html = (f'<div class="cols2"><div><h4>这次之前</h4>{left}</div>'
@@ -265,36 +267,44 @@ def render_history(tr):
         if r.get("facts"):
             fact_html = ('<div class="aff">写回事实页：' + "、".join(
                 e(f"{h['label']}={h['value']}") for h in r["facts"]) + '</div>')
-        if later:
-            only_btn = ("<button class=\"mini\" type=\"submit\">撤回此次（保留后续）</button>")
+        title = e(r.get("title", ""))
+        if revoked:
+            head_title = f'<b class="struck">{title}</b><span class="chip revoked">已撤回</span>'
+            buttons = f"""
+    <form method="post" action="/restore" class="inline" onsubmit="keepScroll()">
+      <input type="hidden" name="id" value="{e(r['id'])}">
+      <button class="mini" type="submit">恢复这次更改</button>
+    </form>"""
         else:
-            only_btn = ("<button class=\"mini\" type=\"submit\">撤回此次</button>")
-        cards.append(f"""
-<article class="change">
-  <header>
-    <span class="seq">第 {seq} 次{kind}</span>
-    <b>{e(r.get('title', ''))}</b>
-    <span class="muted">{e(r.get('at', ''))}</span>
-    <span class="grow"></span>
-    <form method="post" action="/undo" class="inline">
+            head_title = f'<b>{title}</b>'
+            only_label = "撤回此次（保留后续）" if later else "撤回此次"
+            buttons = f"""
+    <form method="post" action="/undo" class="inline" onsubmit="keepScroll()">
       <input type="hidden" name="id" value="{e(r['id'])}">
       <input type="hidden" name="mode" value="only">
-      {only_btn}
+      <button class="mini" type="submit">{only_label}</button>
     </form>
-    <form method="post" action="/undo" class="inline"
-          onsubmit="return confirm('会连同这次之后的更改一起撤回，确定？')">
+    <form method="post" action="/undo" class="inline" onsubmit="keepScroll()">
       <input type="hidden" name="id" value="{e(r['id'])}">
       <input type="hidden" name="mode" value="all">
       <button class="mini danger" type="submit">撤回此次及以后</button>
-    </form>
+    </form>"""
+        cards.append(f"""
+<article class="change{' revoked' if revoked else ''}">
+  <header>
+    <span class="seq">第 {seq} 次修改</span>
+    {head_title}
+    <span class="muted">{e(r.get('at', ''))}</span>
+    <span class="grow"></span>
+    {buttons}
   </header>
   {('<div class="aff">同时联动：' + aff + '</div>') if aff else ''}
   {fact_html}
   {('<details><summary>看这次改了什么</summary>' + diff_html + '</details>') if diff_html else ''}
 </article>""")
-    head = (f'<div class="muted" style="margin-bottom:14px">共 {len(items)} 次更改，'
-            f'最新的在最上面。撤回「此次（保留后续）」只回退这一次改动，'
-            f'后面的修改保留；「此次及以后」会把这条之后的所有更改一起撤掉。</div>')
+    head = (f'<div class="muted" style="margin-bottom:14px">共 {len(items)} 次更改，最新的在最上面。'
+            f'撤回不会新增记录，只把那次划掉并标「已撤回」，随时可以恢复。'
+            f'「撤回此次（保留后续）」只回退这一次改动，后面还有的修改保留。</div>')
     return head + "".join(cards)
 
 
@@ -320,6 +330,9 @@ article.change header b{font-size:14px}
 .seq{background:#10241f;color:#f2efe9;font-size:11.5px;padding:2px 8px;border-radius:3px}
 .chip{display:inline-block;background:#f7f4ec;border:1px solid #e6e1d5;border-radius:3px;
 padding:1px 7px;margin-right:6px;font-size:12px}
+.chip.revoked{background:#fbe0dd;border-color:#f0d0cb;color:#9c2f21;margin-left:8px}
+.struck{text-decoration:line-through;color:#8a8a8a;font-weight:400}
+article.change.revoked{opacity:.72;background:#fbfaf7;border-style:dashed}
 .aff{font-size:12.5px;color:#5a5447;margin:4px 0}
 .grow{flex:1}
 .tabs{display:flex;gap:2px;margin:0 32px;border-bottom:1px solid #ddd8cc}
@@ -412,6 +425,13 @@ h3.sec{font-size:15px;margin:26px 0 8px;color:#10241f}
 JS = """
 function tab(i,btn){document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('on',i===j));
 document.querySelectorAll('.tabs button').forEach((b,j)=>b.classList.toggle('on',i===j));}
+function keepScroll(){try{sessionStorage.setItem('ct_scroll',String(window.scrollY));}catch(e){}}
+function restoreScroll(){
+  try{var y=sessionStorage.getItem('ct_scroll');
+    if(y!==null){sessionStorage.removeItem('ct_scroll');window.scrollTo(0,parseInt(y,10));}
+  }catch(e){}
+}
+window.addEventListener('load', restoreScroll);
 (function(){
   function setupDrop(dzId, inputId, statusId){
     var dz=document.getElementById(dzId), fi=document.getElementById(inputId), st=document.getElementById(statusId);
@@ -650,6 +670,19 @@ class H(BaseHTTPRequestHandler):
             items = engine.load_history(WORK)
             hid = engine.next_change_id(items)
             ts = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+            noop = (txt.strip() == (prev_texts.get(cid) or "").strip())
+            if noop:
+                # 文本没变，只当成一次"确认"：不记更改，只把事实写回事实页
+                if hits:
+                    same = any(x.text.strip() == txt for x in engine.load_manual(WORK))
+                    if not same:
+                        engine.append_manual(WORK, txt, cid, facts=hits, change_id="", ts=ts)
+                engine.run(WORK, RUNS)
+                msg = f"{prev_title.get(cid, cid)} 内容未改动"
+                msg += ("；已确认：" + "、".join(f"{h['label']}={h['value']}" for h in hits)
+                        if hits else "；没有可确认的事实")
+                self._send(303, "", extra={"Location": "/?flash=" + quote(msg)})
+                return
             rec = dict(id=hid, seq=len(items) + 1, at=ts, kind="edit",
                        clause=cid, title=prev_title.get(cid, cid),
                        snapshots={cid: dict(before=prev_texts.get(cid, ""), after=txt, direct=True)},
@@ -676,7 +709,7 @@ class H(BaseHTTPRequestHandler):
                 msg += f"（联动 {len(rec['affected'])} 条：{'、'.join(a['id'] for a in rec['affected'])}）"
             if hits:
                 msg += "；事实页新增：" + "、".join(f"{h['label']}={h['value']}" for h in hits)
-            self._send(303, "", extra={"Location": "/?flash=" + quote(msg) + "#" + cid})
+            self._send(303, "", extra={"Location": "/?flash=" + quote(msg)})
             return
 
         if path == "/undo":
@@ -687,46 +720,71 @@ class H(BaseHTTPRequestHandler):
             if idx < 0:
                 self._send(303, "", extra={"Location": "/?flash=" + quote("没有找到这次更改")})
                 return
+            ts = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+            rec = items[idx]
             if mode == "all":
-                dropped = items[idx:]
-                engine.drop_manual_changes(WORK, {r["id"] for r in dropped})
-                engine.save_history(WORK, items[:idx])
+                n = 0
+                for r in items[idx:]:
+                    if not r.get("revoked"):
+                        r["revoked"] = True
+                        r["revoked_at"] = ts
+                        r.pop("revert", None)
+                        n += 1
+                engine.save_history(WORK, items)
                 engine.run(WORK, RUNS)
                 self._send(303, "", extra={"Location": "/?flash=" + quote(
-                    f"已撤回第 {dropped[0]['seq']} 次及以后共 {len(dropped)} 次更改，条款回到那次之前的状态")})
+                    f"已撤回第 {rec.get('seq')} 次及之后共 {n} 次更改")})
                 return
 
-            # 只撤回这一次：把这次的改动从当前文本里反向撤掉，保留后续修改
+            # 只撤回这一次：后面还有改到同一批条款的，先算好反向补丁再标撤回
+            later_cids = set()
+            for r in items[idx + 1:]:
+                if r.get("revoked"):
+                    continue
+                for cid, snap in (r.get("snapshots") or {}).items():
+                    if snap.get("direct"):
+                        later_cids.add(cid)
             tr0 = latest() or {}
             cur = {c["id"]: c["text"] for c in (tr0.get("clauses") or [])}
-            rec = items[idx]
-            merged, unm, skp = {}, 0, 0
+            revert, skipped = {}, 0
             for cid, snap in (rec.get("snapshots") or {}).items():
+                if cid not in later_cids:
+                    continue
                 text = cur.get(cid)
                 if text is None:
                     continue
-                new, a, b = engine.reverse_delta(text, snap.get("before", ""), snap.get("after", ""))
+                new, _a, b = engine.reverse_delta(text, snap.get("before", ""), snap.get("after", ""))
+                skipped += b
                 if new != text:
-                    merged[cid] = dict(before=text, after=new, direct=True)
-                    unm += a
-                    skp += b
-            if not merged:
-                self._send(303, "", extra={"Location": "/?flash=" + quote(
-                    "这次更改的内容已经被后续修改覆盖，无法单独撤回；可以改用「撤回此次及以后」")})
-                return
-            ts = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-            rec2 = dict(id=engine.next_change_id(items), seq=len(items) + 1, at=ts,
-                        kind="undo", clause=rec.get("clause", ""),
-                        title=f"撤回 {hid}（保留后续修改）",
-                        snapshots=merged, facts=[], affected=[])
-            items.append(rec2)
+                    revert[cid] = new
+            rec["revoked"] = True
+            rec["revoked_at"] = ts
+            if revert:
+                rec["revert"] = revert
             engine.save_history(WORK, items)
-            engine.drop_manual_changes(WORK, {hid})
             engine.run(WORK, RUNS)
-            msg = f"已单独撤回 {hid}，回退 {len(merged)} 条条款的这次改动"
-            if skp:
-                msg += f"；有 {skp} 行已被后续修改覆盖，保持不变"
+            msg = f"已撤回第 {rec.get('seq')} 次更改"
+            if revert:
+                msg += f"；{len(revert)} 条条款的后续修改已保留"
+            if skipped:
+                msg += f"；{skipped} 行被后续修改覆盖，保持不变"
             self._send(303, "", extra={"Location": "/?flash=" + quote(msg)})
+            return
+
+        if path == "/restore":
+            hid = unquote_plus(parts.get("id", "")).strip()
+            items = engine.load_history(WORK)
+            rec = next((r for r in items if r.get("id") == hid), None)
+            if rec is None:
+                self._send(303, "", extra={"Location": "/?flash=" + quote("没有找到这次更改")})
+                return
+            rec["revoked"] = False
+            rec.pop("revoked_at", None)
+            rec.pop("revert", None)
+            engine.save_history(WORK, items)
+            engine.run(WORK, RUNS)
+            self._send(303, "", extra={"Location": "/?flash=" + quote(
+                f"已恢复第 {rec.get('seq')} 次更改")})
             return
 
         self._send(404, "not found")
