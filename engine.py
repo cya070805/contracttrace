@@ -418,8 +418,50 @@ def _fallback_groups(f, srcs):
     return [dict(ids=v, why="") for v in groups.values()]
 
 
+# --------------------------------------------------------------------------
+# 2.4 LLM 兜底抽取：覆盖规则抓不到的写法（“八成”“壹佰贰拾万元”）
+# --------------------------------------------------------------------------
+EXTRACT_SYSTEM = (
+    "你是合同审查助手。请从下列材料片段中抽取合同要素，只抽明确出现的，不确定就不要给。\n"
+    "key 只能取：party_b（乙方签约主体名称）、price（合同总价，单位万元）、term（服务期限，单位月）、"
+    "prepay（首付款比例，百分数，只填数字）、penalty（逾期违约金日利率，百分数，只填数字）、"
+    "jurisdiction（争议管辖法院所在地）、onsite（紧急到场时限，单位小时）、"
+    "sign_date（计划签署日，如 11月27日）、deliver（交稿时限，如 11月26日 17:30）。\n"
+    "value 规则：金额换算成万元并只留数字；比例只留数字（“八成”=80）；期限“一年”=12；"
+    "文本类取材料里的原短语（如“乙方所在地”）。\n"
+    "eid 必须来自输入里的 id 字段，不能编造。\n"
+    "输出 JSON：{\"facts\":[{\"key\":\"prepay\",\"value\":80,\"eid\":\"MSG-05\",\"quote\":\"原文片段\"}]}"
+)
+
+
+def llm_extract(evs):
+    """返回一条 LLM 候选列表；失败返回空列表，不影响主流程。"""
+    if not llm.available():
+        return []
+    payload = [{"id": e.eid, "kind": e.kind, "time": e.ts,
+                "speaker": (e.party + " " + e.speaker).strip(), "text": e.text[:280]}
+               for e in evs]
+    out = llm.ask_json("extract", EXTRACT_SYSTEM, json.dumps(payload, ensure_ascii=False))
+    if not out or not isinstance(out.get("facts"), list):
+        return []
+    by_eid = {e.eid: e for e in evs}
+    keys = {s["key"] for s in FACT_SPECS}
+    cands = []
+    for item in out["facts"]:
+        key = item.get("key")
+        eid = item.get("eid")
+        if key not in keys or eid not in by_eid:
+            continue
+        val = _norm(key, str(item.get("value", "")).strip())
+        if val in ("", None):
+            continue
+        quote = (item.get("quote") or "").strip()[:120] or by_eid[eid].quote(80)
+        # 保守合并：LLM 候选只补覆盖，不赋“已确认”权威，权重低于任何书面材料
+        cands.append(Candidate(key, val, by_eid[eid], quote, False, 1))
+    return cands
+
+
 def enrich_and_group(facts, use_llm=True):
-    """给每个事实的来源补“为什么算证据”，并把重复说法合并到最新一条之下。"""
     for key, f in facts.items():
         srcs = f["sources"]
         groups = None
@@ -899,6 +941,18 @@ def run(materials_dir, out_dir, tag=""):
     os.makedirs(out_dir, exist_ok=True)
     evs = load_evidence(materials_dir)
     cands = extract_candidates(evs)
+    if os.environ.get("NO_LLM") != "1":
+        extra = llm_extract(evs)
+        seen = {(c.key, c.ev.eid, str(c.value)) for c in cands}
+        added = 0
+        for c in extra:
+            sig = (c.key, c.ev.eid, str(c.value))
+            if sig not in seen:
+                cands.append(c)
+                seen.add(sig)
+                added += 1
+        if added:
+            print(f"[LLM] 兜底补充 {added} 条候选（规则未覆盖的写法）")
     facts = build_facts(evs, cands)
     facts = enrich_and_group(facts, use_llm=(os.environ.get("NO_LLM") != "1"))
     risks = detect_risks(evs, facts)
