@@ -36,3 +36,5 @@ p_*.png
 _tools/
 .venv/
 tmp*/
+_fresh/
+_repro/

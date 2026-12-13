@@ -51,9 +51,23 @@ LEVEL = {"高": "bad", "中": "warn", "低": "ok"}
 
 
 def ensure_work():
+    """材料目录没准备好时，从赛题样例复制一份。
+
+    "没准备好"包括两种：目录不存在；目录被部署脚本预先 mkdir 出来但一个文件都没有
+    （后者会让 engine 分析出 0 条事实，页面上就只剩骨架）。
+    已经跑过一次（runs_app/latest.json 存在）就不再补，免得用户删光材料的意图被打断。
+    """
+    ig = shutil.ignore_patterns("_dump.txt", "__pycache__", "*.pyc", ".DS_Store")
     if not os.path.isdir(WORK):
-        shutil.copytree(SRC, WORK,
-                        ignore=shutil.ignore_patterns("_dump.txt", "__pycache__", "*.pyc", ".DS_Store"))
+        shutil.copytree(SRC, WORK, ignore=ig)
+        return
+    try:
+        names = [x for x in os.listdir(WORK) if not x.startswith(("_", "."))]
+    except OSError:
+        return
+    if names or os.path.exists(os.path.join(RUNS, "latest.json")):
+        return
+    shutil.copytree(SRC, WORK, dirs_exist_ok=True, ignore=ig)
 
 
 def latest():

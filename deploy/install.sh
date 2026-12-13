@@ -80,7 +80,7 @@ if ! id -u "$RUN_USER" >/dev/null 2>&1; then
   useradd --system --create-home --shell /usr/sbin/nologin "$RUN_USER" 2>/dev/null \
     || useradd --system --create-home "$RUN_USER"
 fi
-mkdir -p "$APP_DIR/资料_在线" "$APP_DIR/runs_app"
+mkdir -p "$APP_DIR/runs_app"   # 资料_在线 交给程序自己从 资料/ 复制，别预先建空目录
 chown -R "$RUN_USER" "$APP_DIR"
 
 KEY_LINE=""
@@ -124,6 +124,14 @@ fi
 say "6/6 self check"
 CODE="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)"
 echo "local HTTP status: ${CODE:-none}"
+PAGE="$(curl -s "http://127.0.0.1:$PORT/" || true)"
+if printf '%s' "$PAGE" | grep -q "材料片段"; then
+  echo "page check: ok (sample materials loaded)"
+elif [ "$CODE" = "200" ]; then
+  echo "!! page is up but analysis looks empty; make sure 资料_在线 is not an empty dir" >&2
+  echo "   fix: rm -rf $APP_DIR/资料_在线 $APP_DIR/runs_app && systemctl restart $SERVICE" >&2
+  CODE="empty"
+fi
 
 if [ "$CODE" = "200" ]; then
   cat <<EOF
