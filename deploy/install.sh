@@ -109,8 +109,11 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 
+# 关键：更新代码后必须 restart。enable --now 对已在运行的服务是空操作，
+# 旧进程会继续用内存里的旧代码，看起来像“改了没生效”。
 systemctl daemon-reload
-systemctl enable --now "$SERVICE" >/dev/null
+systemctl enable "$SERVICE" >/dev/null 2>&1 || true
+systemctl restart "$SERVICE"
 sleep 3
 
 if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
