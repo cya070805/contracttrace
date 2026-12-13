@@ -152,8 +152,7 @@ def render_evidence(f, limit=6):
             inner = "".join(src_row(srcs[i], sub=True) for i in others)
             out.append(
                 f'<details class="more"><summary><span class="caret">▶</span>'
-                f'隐藏的重复内容（{len(others)} 条：'
-                f'{"、".join(e(srcs[i]["eid"]) for i in others)}）</summary>{inner}</details>')
+                f'来源</summary>{inner}</details>')
     rest = len(groups) - limit
     if rest > 0:
         out.append(f'<div class="muted">另有 {rest} 组较早的说法未展开</div>')
@@ -532,11 +531,13 @@ details.rcell summary::-webkit-details-marker{display:none}
 .why{margin-top:5px;font-size:12px;color:#5a5447;background:#faf7ef;border-left:2px solid #d9c9a3;
 padding:4px 8px;border-radius:2px}
 details.more{margin:-3px 0 10px 12px}
-details.more summary{font-size:12px;color:#0d4f4a;cursor:pointer;padding:2px 0}
-.eid{font-family:ui-monospace,Consolas,monospace;background:#10241f;color:#f2efe9;padding:1px 6px;
-border-radius:3px;font-size:11px}
-.meta{font-size:11px;color:#8a8474;margin-left:6px}
-.quote{color:#3a3630;font-size:12.5px;margin-top:2px}
+details.more summary{font-size:12px;color:#8a8474;cursor:pointer;padding:2px 0;
+list-style:none;display:flex;align-items:center;gap:5px}
+details.more summary::-webkit-details-marker{display:none}
+.eid{font-family:ui-monospace,Consolas,monospace;background:#10241f;color:#f2efe9;
+padding:2px 8px;border-radius:3px;font-size:13px;font-weight:600;letter-spacing:.2px}
+.meta{font-size:13px;color:#2f2b24;font-weight:600;margin-left:4px}
+.quote{color:#2a2a2a;font-size:13.5px;font-weight:600;line-height:1.7;margin-top:4px}
 .law{font-size:12.5px;margin-bottom:8px;color:#3a3630}
 .riskline{font-size:13px;margin-bottom:10px}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:600;
