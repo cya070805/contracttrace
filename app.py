@@ -445,12 +445,11 @@ border-radius:3px;font-size:11px}
 white-space:nowrap}
 .pill.ok{background:#dff0e6;color:#1f6b45}.pill.warn{background:#fdf0d0;color:#8a6210}
 .pill.bad{background:#fbe0dd;color:#9c2f21}
-table.facts{width:1078px;border-collapse:collapse;background:#fff;border:1px solid #e6e1d5;
+table.facts{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e1d5;
 font-size:13px;table-layout:fixed}
-table.facts.wide-risk{width:1158px}
-col.c-fact{width:116px}col.c-val{width:126px}col.c-status{width:86px}
-col.c-evi{width:330px}col.c-risk{width:420px}
-table.facts.wide-risk col.c-risk{width:500px}
+col.c-fact{width:110px}col.c-val{width:150px}col.c-status{width:84px}
+col.c-evi{width:auto}col.c-risk{width:390px}
+table.facts.wide-risk col.c-risk{width:450px}
 .tablewrap{overflow-x:auto;padding-bottom:6px}
 table.facts th{text-align:left;padding:10px 12px;background:#efece3;font-weight:600;font-size:12px;
 letter-spacing:.04em;color:#5a5447}
