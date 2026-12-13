@@ -25,3 +25,6 @@ dump.py
 extract.py
 _dump.txt
 材料包_01.zip
+
+# 原型运行时目录
+runs_app/

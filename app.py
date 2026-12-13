@@ -18,7 +18,7 @@ import llm
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "资料")
 WORK = os.path.join(ROOT, "资料_在线")
-RUNS = os.path.join(ROOT, "runs")
+RUNS = os.path.join(ROOT, "runs_app")      # 原型自己的运行目录，与代码包里的 runs/ 快照互不干扰
 PORT = int(os.environ.get("PORT", "8765"))
 
 PILL = {"已取得": "ok", "确认": "ok", "待确认": "warn", "冲突": "bad", "缺失": "bad"}
