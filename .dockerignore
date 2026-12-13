@@ -11,3 +11,4 @@ p_*.png
 p0*.png
 *.log
 .gitmsg.txt
+.venv/
