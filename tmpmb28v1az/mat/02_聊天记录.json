@@ -1,0 +1,123 @@
+{
+  "case_id": "LEGAL-01",
+  "timezone": "Asia/Shanghai",
+  "messages": [
+    {
+      "message_id": "MSG-01",
+      "timestamp": "2026-11-23T16:50:00+08:00",
+      "platform": "微信",
+      "conversation": "园区服务签约沟通",
+      "speaker": {
+        "name": "林岚",
+        "role": "甲方采购"
+      },
+      "content": "V1 已收到。我是甲方采购，这次我们希望周五下午签。",
+      "attachments": [
+        {
+          "attachment_id": "A01",
+          "file_name": "A01_园区配套服务合作协议_V1.docx",
+          "path": "附件/A01_园区配套服务合作协议_V1.docx",
+          "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        }
+      ]
+    },
+    {
+      "message_id": "MSG-02",
+      "timestamp": "2026-11-24T09:20:00+08:00",
+      "platform": "微信",
+      "conversation": "园区服务签约沟通",
+      "speaker": {
+        "name": "林岚",
+        "role": "甲方采购"
+      },
+      "content": "请确认配电故障谁来处理、夜间怎么报修。合同里付款、延期和合作单位免责这几条，我们也要先看。",
+      "attachments": []
+    },
+    {
+      "message_id": "MSG-03",
+      "timestamp": "2026-11-24T09:24:00+08:00",
+      "platform": "微信",
+      "conversation": "园区服务签约沟通",
+      "speaker": {
+        "name": "赵凯",
+        "role": "园区对接人"
+      },
+      "content": "日常巡检和报修由我们对接，专项维修会找合作单位。验收清单我整理后发你。",
+      "attachments": []
+    },
+    {
+      "message_id": "MSG-04",
+      "timestamp": "2026-11-24T16:30:00+08:00",
+      "platform": "微信",
+      "conversation": "园区服务签约沟通",
+      "speaker": {
+        "name": "赵凯",
+        "role": "园区对接人"
+      },
+      "content": "刚才电话里提到的签约单位全称和开票信息，我还在等财务确认。紧急报修会优先派单，具体多久到场暂时没定。",
+      "attachments": []
+    },
+    {
+      "message_id": "MSG-05",
+      "timestamp": "2026-11-25T10:08:00+08:00",
+      "platform": "微信",
+      "conversation": "园区服务签约沟通",
+      "speaker": {
+        "name": "赵凯",
+        "role": "园区对接人"
+      },
+      "content": "邮件发的是合同 V2，请用这一版提意见。首付款我们改成了 80%。",
+      "attachments": [
+        {
+          "attachment_id": "A03",
+          "file_name": "A03_园区配套服务合作协议_V2.docx",
+          "path": "附件/A03_园区配套服务合作协议_V2.docx",
+          "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        }
+      ]
+    },
+    {
+      "message_id": "MSG-06",
+      "timestamp": "2026-11-25T11:42:00+08:00",
+      "platform": "飞书",
+      "conversation": "甲方内部审批沟通",
+      "speaker": {
+        "name": "陈昕",
+        "role": "甲方财务"
+      },
+      "content": "现有审批还按 V1 的首付 50% 在准备。新稿 80% 没确认，请先不要把 80% 当成审批通过的条件。",
+      "attachments": []
+    },
+    {
+      "message_id": "MSG-07",
+      "timestamp": "2026-11-25T11:46:00+08:00",
+      "platform": "飞书",
+      "conversation": "甲方内部审批沟通",
+      "speaker": {
+        "name": "周原",
+        "role": "甲方生产"
+      },
+      "content": "新区域启用前要做设施交接检查。夜间报修请写明找谁、多久能到场。两小时是我们内部提出的目标，还要和对方确认。",
+      "attachments": []
+    },
+    {
+      "message_id": "MSG-08",
+      "timestamp": "2026-11-26T10:35:00+08:00",
+      "platform": "微信",
+      "conversation": "园区服务签约沟通",
+      "speaker": {
+        "name": "赵凯",
+        "role": "园区对接人"
+      },
+      "content": "服务项目先发讨论稿。正式验收附件还在整理，合同 V2 正文今天没有改。",
+      "attachments": [
+        {
+          "attachment_id": "A04",
+          "file_name": "A04_服务清单_讨论稿.docx",
+          "path": "附件/A04_服务清单_讨论稿.docx",
+          "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        }
+      ]
+    }
+  ]
+}

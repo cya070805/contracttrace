@@ -364,7 +364,7 @@ MANUAL_DETECT_SYSTEM = (
 def detect_manual_facts(text, schema, current, use_llm=True):
     """判断这次条款修改确定了哪些事实：优先 LLM，失败退回正则比对。"""
     keys = {s["key"]: s for s in (schema or FACT_SPECS)}
-    if use_llm and llm.available():
+    if use_llm:
         payload = {"条款正文": text,
                    "事实清单": [{"key": s["key"], "label": s["label"]} for s in keys.values()]}
         out = llm.ask_json("manual", MANUAL_DETECT_SYSTEM,
@@ -738,7 +738,8 @@ EXTRACT_SYSTEM = (
 
 def llm_extract(evs, schema=None):
     """按事实清单抽取；失败返回空列表，不影响主流程。"""
-    if not llm.available():
+    # 没有 key 也能用缓存里已有的结果（ask_json 先查缓存再发请求）
+    if os.environ.get('CT_NO_LLM') == '1':
         return []
     schema = schema or FACT_SPECS
     payload = {
@@ -789,7 +790,7 @@ SCENARIO_SYSTEM = (
 
 def propose_facts(evs):
     """让 LLM 根据材料判定场景与关键事实清单；无 key 时返回 None。"""
-    if not llm.available() or not evs:
+    if not evs:
         return None
     payload = [{"id": e.eid, "kind": e.kind, "time": e.ts,
                 "speaker": (e.party + " " + e.speaker).strip(), "text": e.text[:240]}
@@ -838,7 +839,7 @@ def enrich_and_group(facts, use_llm=True):
     for key, f in facts.items():
         srcs = f["sources"]
         groups = None
-        if use_llm and llm.available():
+        if use_llm:
             payload = {
                 "事实": f["label"],
                 "当前状态": f["status"],
