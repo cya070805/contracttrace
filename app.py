@@ -82,6 +82,33 @@ def fmt_val(v, unit=""):
     return s
 
 
+def friendly_err(s):
+    """把底层报错翻成一句人能看懂的话。"""
+    s = (s or "").strip() or "未知错误"
+    m = re.match(r"HTTP (\d+)", s)
+    if m:
+        code = m.group(1)
+        tips = {"400": "请求被拒绝（400），检查模型名是否可用",
+                "401": "Key 无效或不被接受（401）",
+                "402": "账户余额不足（402）",
+                "403": "这个 Key 没有权限（403）",
+                "404": "接口地址不对，或没有这个模型（404）",
+                "429": "请求太频繁，稍后再试（429）",
+                "500": "对方服务端出错（500）",
+                "503": "对方服务繁忙（503）"}
+        return tips.get(code, f"接口返回 HTTP {code}")
+    low = s.lower()
+    if "timed out" in low or "timeout" in low:
+        return "连接超时：检查网络或接口地址"
+    if "getaddrinfo" in low or "name or service" in low:
+        return "域名解析失败：检查接口地址是否写错"
+    if "unknown url" in low or "invalid url" in low:
+        return "接口地址格式不对"
+    if "connection" in low:
+        return "连不上服务器：检查网络或接口地址"
+    return s[:80]
+
+
 def pills(status):
     return f'<span class="pill {PILL.get(status, "warn")}">{e(status)}</span>'
 
@@ -849,29 +876,33 @@ class H(BaseHTTPRequestHandler):
                 ok = llm.available()
                 msg = ("已清除你自己填的 Key，回到内置 Key" if ok
                        else "已清除；现在没有可用的 Key，退回规则模式")
+            elif act == "test":
+                # 先测后存：测通了才写进 .user_key.json，测不通不动现在的设置
+                out = (llm.ping(k, b, m) or "").strip()
+                if out:
+                    if k or b or m:
+                        llm.save_user(k, b, m)
+                    ok = True
+                    msg = (f"连接成功（{llm.MODEL}），已保存并生效；返回 {out[:40]}"
+                           if (k or b or m) else f"连接成功（{llm.MODEL}）；返回 {out[:40]}")
+                else:
+                    ok = False
+                    msg = "连接失败：" + friendly_err(llm.LAST_ERROR) + (
+                        "（未保存，仍在用原来的 Key）" if (k or b or m) else "")
             else:
                 if k:
                     llm.save_user(k, b, m)
-                    lead = "已保存你的 Key"
                 elif b or m:
-                    # 只改了地址/模型：沿用当前 Key 重写一份
-                    llm.save_user(llm.KEY, b, m)
-                    lead = "已保存接口设置"
-                else:
-                    lead = "未填写新 Key，继续用当前 Key"
+                    llm.save_user(llm.KEY, b, m)   # 只改了地址/模型：沿用当前 Key
                 if not llm.available():
                     ok, msg = False, "还没有可用的 Key：请在 API Key 一栏填入后保存"
-                elif act == "test":
-                    out = (llm.ping() or "").strip()
-                    if not out:
-                        ok = False
-                        msg = f"{lead}，但连接失败：{llm.LAST_ERROR or '未知错误'}"
-                    else:
-                        ok = True
-                        msg = f"{lead}；连接成功（{llm.MODEL}）返回 {out[:50]}"
-                else:
+                elif k:
                     ok = True
-                    msg = lead + (f"，现在开始用你的 Key（{llm.mask()}）" if k else "")
+                    msg = f"已保存并生效：{llm.mask()}"
+                elif b or m:
+                    ok, msg = True, f"已保存接口设置，沿用同一个 Key：{llm.mask()}"
+                else:
+                    ok, msg = True, "没有填新 Key，继续用当前这个"
             self._send(303, "", extra={"Location": "/?tab=4&kok=%d&kmsg=%s"
                                        % (1 if ok else 0, quote(msg))})
             return

@@ -105,14 +105,11 @@ def _cache_path(tag, system, user):
     return os.path.join(CACHE_DIR, f"{tag}_{h}.json")
 
 
-def chat(system, user, json_mode=True, temperature=0.0, timeout=90, retries=2):
-    """返回文本；失败返回 None 并把原因写进 LAST_ERROR。"""
+def _post(key, base, model, system, user, json_mode, temperature, timeout, retries):
+    """真正发一次请求；返回文本，失败返回 None 并把原因写进 LAST_ERROR。"""
     global LAST_ERROR
-    if not available():
-        LAST_ERROR = "no api key"
-        return None
     body = {
-        "model": MODEL,
+        "model": model,
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": user}],
         "temperature": temperature,
@@ -123,8 +120,8 @@ def chat(system, user, json_mode=True, temperature=0.0, timeout=90, retries=2):
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
     for attempt in range(retries + 1):
         req = urllib.request.Request(
-            BASE, data=data,
-            headers={"Content-Type": "application/json", "Authorization": "Bearer " + KEY})
+            base, data=data,
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 payload = json.loads(r.read().decode("utf-8"))
@@ -136,14 +133,26 @@ def chat(system, user, json_mode=True, temperature=0.0, timeout=90, retries=2):
     return None
 
 
-def ping(timeout=25):
-    """不走缓存、不落盘的一次真实调用：验证 Key 到底通不通。"""
+def chat(system, user, json_mode=True, temperature=0.0, timeout=90, retries=2):
+    """返回文本；失败返回 None 并把原因写进 LAST_ERROR。"""
+    global LAST_ERROR
     if not available():
-        global LAST_ERROR
+        LAST_ERROR = "no api key"
+        return None
+    return _post(KEY, BASE, MODEL, system, user, json_mode, temperature, timeout, retries)
+
+
+def ping(api_key="", base_url="", model="", timeout=25):
+    """拿「待验证」的 key 真发一次调用：不写文件、不改当前生效状态。"""
+    global LAST_ERROR
+    k = (api_key or "").strip() or KEY
+    b = (base_url or "").strip() or BASE
+    m = (model or "").strip() or MODEL
+    if not k:
         LAST_ERROR = "还没有可用的 API Key"
         return None
-    return chat("你是一个连通性探针，只输出 JSON。", '只回复这一句：{"ok":true}',
-                json_mode=True, timeout=timeout, retries=0)
+    return _post(k, b, m, "你是一个连通性探针，只输出 JSON。",
+                 '只回复这一句：{"ok":true}', True, 0.0, timeout, 0)
 
 
 def ask_json(tag, system, user, use_cache=True):
