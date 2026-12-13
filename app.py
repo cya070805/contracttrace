@@ -247,9 +247,10 @@ def render_facts(tr):
   <td class="srcs">{srcs}{hint}</td>
   <td class="risks">{risk_cell(rmap.get(k, []))}</td>
 </tr>""")
-    return f"""<table class="facts">
+    return f"""<div class="tablewrap"><table class="facts">
+<colgroup><col class="c-fact"><col class="c-val"><col class="c-status"><col class="c-evi"><col class="c-risk"></colgroup>
 <thead><tr><th>事实</th><th>取值</th><th>状态</th><th>证据链</th><th>风险冲突</th></tr></thead>
-<tbody>{''.join(rows)}</tbody></table>""" + render_orphan_risks(tr)
+<tbody>{''.join(rows)}</tbody></table></div>""" + render_orphan_risks(tr)
 
 
 def render_risks(tr):
@@ -417,8 +418,7 @@ details.ev > summary::-webkit-details-marker{display:none}
 details.ev[open] > summary .caret,.rcell[open] .caret{transform:rotate(90deg)}
 .caret{font-size:9px;color:#8a8474;display:inline-block;transition:transform .12s}
 details.more summary .caret{transform:none}
-td.risks{vertical-align:top;width:236px;max-width:260px}
-table.facts.wide-risk td.risks{width:380px;max-width:440px}
+td.risks{vertical-align:top;word-break:break-word}
 .okbox{display:inline-block;background:#dff0e6;color:#1f6b45;border-radius:3px;
 padding:3px 14px;font-size:12px;font-weight:600}
 .rpill{display:inline-block;border-radius:3px;padding:3px 10px;font-size:12px;font-weight:600}
@@ -445,7 +445,13 @@ border-radius:3px;font-size:11px}
 white-space:nowrap}
 .pill.ok{background:#dff0e6;color:#1f6b45}.pill.warn{background:#fdf0d0;color:#8a6210}
 .pill.bad{background:#fbe0dd;color:#9c2f21}
-table.facts{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e6e1d5;font-size:13px}
+table.facts{width:1078px;border-collapse:collapse;background:#fff;border:1px solid #e6e1d5;
+font-size:13px;table-layout:fixed}
+table.facts.wide-risk{width:1158px}
+col.c-fact{width:116px}col.c-val{width:126px}col.c-status{width:86px}
+col.c-evi{width:330px}col.c-risk{width:420px}
+table.facts.wide-risk col.c-risk{width:500px}
+.tablewrap{overflow-x:auto;padding-bottom:6px}
 table.facts th{text-align:left;padding:10px 12px;background:#efece3;font-weight:600;font-size:12px;
 letter-spacing:.04em;color:#5a5447}
 table.facts td{padding:12px;border-top:1px solid #efece3;vertical-align:top}
