@@ -87,10 +87,10 @@ def pills(status):
 
 def src_row(s, sub=False):
     why = f'<div class="why">批注：{e(s["why"])}</div>' if s.get("why") else ""
-    return (f'<div class="src{" sub" if sub else ""}">'
-            f'<div class="srchead"><span class="eid">{e(s["eid"])}</span>'
-            f'<span class="meta">{e(s.get("label") or s["kind"])}</span></div>'
-            f'<div class="quote">「{e(s["quote"])}」</div>{why}</div>')
+    return (f'<details class="ev{" sub" if sub else ""}">'
+            f'<summary><span class="caret">▶</span><span class="eid">{e(s["eid"])}</span>'
+            f'<span class="meta">{e(s.get("label") or s["kind"])}</span></summary>'
+            f'<div class="quote">「{e(s["quote"])}」</div>{why}</details>')
 
 
 def render_evidence(f, limit=6):
@@ -175,8 +175,58 @@ def render_clauses(tr):
     return "".join(out)
 
 
+def fact_risk_map(tr):
+    m = {}
+    for r in tr.get("risks", []):
+        for k in r.get("facts") or []:
+            if k in tr.get("facts", {}):
+                m.setdefault(k, []).append(r)
+    return m
+
+
+def risk_cell(risks):
+    if not risks:
+        return '<span class="okbox">无</span>'
+    level = "bad" if any(r["level"] == "高" for r in risks) else "warn"
+    label = "高风险" if level == "bad" else "风险"
+    parts = []
+    for r in risks:
+        detail = f'<div class="mutedsmall">{e(r["detail"])}</div>' if r.get("detail") else ""
+        parts.append(
+            f'<div class="rf"><span class="pill {LEVEL.get(r["level"], "warn")}">{e(r["level"])}</span>'
+            f'<b>{e(r["id"])}</b> {e(r["title"])}'
+            f'<div class="muted">{e(r["suggest"])}</div>{detail}</div>')
+    return (f'<details class="rcell"><summary><span class="caret">▶</span>'
+            f'<span class="rpill {level}">{len(risks)} 项{label}</span></summary>'
+            f'<div class="riskpop">{"".join(parts)}</div></details>')
+
+
+def render_orphan_risks(tr):
+    fact_keys = set(tr.get("facts", {}))
+    mapped = {r["id"] for r in tr.get("risks", [])
+              if set(r.get("facts") or []) & fact_keys}
+    orphan = [r for r in tr.get("risks", []) if r["id"] not in mapped]
+    if not orphan:
+        return ""
+    cards = []
+    for r in orphan:
+        detail = f'<div class="muted">{e(r["detail"])}</div>' if r.get("detail") else ""
+        laws = "、".join(e(engine.LAW[l]["name"]) for l in r["laws"])
+        cards.append(
+            f'<article class="risk"><header>'
+            f'<span class="pill {LEVEL.get(r["level"], "warn")}">{e(r["level"])}风险</span>'
+            f'<h4>{e(r["id"])}　{e(r["title"])}</h4></header>'
+            f'<div>{e(r["suggest"])}</div>{detail}'
+            f'<div class="mutedsmall">法律依据：{laws}</div></article>')
+    return ('<h3 class="sec">其他风险（不对应具体事实）</h3>'
+            '<div class="muted" style="margin-bottom:10px">'
+            '这些风险来自条款写法本身，挂在条款上而不是某一条事实上。</div>'
+            + "".join(cards))
+
+
 def render_facts(tr):
     rows = []
+    rmap = fact_risk_map(tr)
     for k, f in tr["facts"].items():
         srcs = render_evidence(f)
         hint = ""
@@ -192,10 +242,11 @@ def render_facts(tr):
   <td class="v"><b>{e(fmt_val(f["value"], f.get("unit", "")))}</b></td>
   <td>{pills(f["status"])}</td>
   <td class="srcs">{srcs}{hint}</td>
+  <td class="risks">{risk_cell(rmap.get(k, []))}</td>
 </tr>""")
     return f"""<table class="facts">
-<thead><tr><th>事实</th><th>取值</th><th>状态</th><th>证据链</th></tr></thead>
-<tbody>{''.join(rows)}</tbody></table>"""
+<thead><tr><th>事实</th><th>取值</th><th>状态</th><th>证据链</th><th>风险冲突</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table>""" + render_orphan_risks(tr)
 
 
 def render_risks(tr):
@@ -356,6 +407,27 @@ details summary{cursor:pointer;font-size:13px;color:#0d4f4a;margin-top:10px}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:20px;font-size:13px}
 .src{border-left:2px solid #e6e1d5;padding:4px 10px;margin-bottom:8px}
 .src.sub{opacity:.82;margin-left:14px;border-left-color:#efece3}
+details.ev{margin:0 0 6px;border-left:2px solid #efece3;padding-left:8px}
+details.ev.sub{opacity:.85;margin-left:10px}
+details.ev > summary{display:flex;align-items:baseline;gap:6px;cursor:pointer;list-style:none}
+details.ev > summary::-webkit-details-marker{display:none}
+details.ev[open] > summary .caret,.rcell[open] .caret{transform:rotate(90deg)}
+.caret{font-size:9px;color:#8a8474;display:inline-block;transition:transform .12s}
+details.more summary .caret{transform:none}
+td.risks{position:relative;width:132px;vertical-align:top}
+.okbox{display:inline-block;background:#dff0e6;color:#1f6b45;border-radius:3px;
+padding:3px 14px;font-size:12px;font-weight:600}
+.rpill{display:inline-block;border-radius:3px;padding:3px 10px;font-size:12px;font-weight:600}
+.rpill.bad{background:#fbe0dd;color:#9c2f21}
+.rpill.warn{background:#fdf0d0;color:#8a6210}
+details.rcell summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}
+details.rcell summary::-webkit-details-marker{display:none}
+.riskpop{position:absolute;right:0;top:100%;width:400px;max-width:64vw;background:#fff;
+border:1px solid #d8d2c4;border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.16);
+padding:14px 16px;z-index:40;font-size:12.5px;line-height:1.65;text-align:left}
+.riskpop .rf{padding-bottom:10px;margin-bottom:10px;border-bottom:1px dashed #efece3}
+.riskpop .rf:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
+.mutedsmall{color:#8a8474;font-size:12px;margin-top:3px}
 .srchead{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .why{margin-top:5px;font-size:12px;color:#5a5447;background:#faf7ef;border-left:2px solid #d9c9a3;
 padding:4px 8px;border-radius:2px}
@@ -517,9 +589,8 @@ def page(tr, flash="", ed=""):
 <div class="tabs">
   <button class="on" onclick="tab(0,this)">合同草稿</button>
   <button onclick="tab(1,this)">事实与来源</button>
-  <button onclick="tab(2,this)">冲突与风险</button>
-  <button onclick="tab(3,this)">版本变更</button>
-  <button onclick="tab(4,this)">材料管理</button>
+  <button onclick="tab(2,this)">版本变更</button>
+  <button onclick="tab(3,this)">材料管理</button>
 </div>
 <div class="panel on">
   <div class="stats">
@@ -533,7 +604,6 @@ def page(tr, flash="", ed=""):
   {render_clauses(tr)}
 </div>
 <div class="panel">{render_facts(tr)}</div>
-<div class="panel">{render_risks(tr)}</div>
 <div class="panel">{render_history(tr)}</div>
 <div class="panel">
   <h3 class="sec">① 上传一批新材料（重新开始）</h3>
