@@ -397,18 +397,13 @@ def render_apikey(kmsg="", kok=False):
     who = {"builtin": ("ok", "内置 Key（作者提供，可直接试用）"),
            "page": ("ok", "你在本页填写的 Key"),
            "env": ("ok", "环境变量 LLM_API_KEY"),
-           "none": ("warn", "还没有可用的 Key")}[src]
-    if llm.available():
-        cur = f"{llm.mask()}　·　{e(llm.BASE)}　·　{e(llm.MODEL)}"
-    else:
-        cur = "场景判定、事实抽取与批注会退回规则模式，其余功能照常。"
+           "none": ("warn", "还没有可用的 Key：场景判定与批注退回规则模式")}[src]
     msg = ""
     if kmsg:
         msg = f'<div class="kmsg {"ok" if kok else "bad"}">{e(kmsg)}</div>'
     return f"""<div class="kp">
   <div class="kstate {who[0]}">
     <div class="kt">当前生效：{who[1]}</div>
-    <div class="kv">{cur}</div>
   </div>
   {msg}
   <form method="post" action="/apikey" autocomplete="off">
@@ -440,10 +435,11 @@ CSS = """
 *{box-sizing:border-box}body{margin:0;background:#ffffff;color:#1a1a1a;
 font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 a{color:#0d4f4a}
-.top{background:#4a7de0;padding:28px 24px 26px;display:flex;align-items:baseline;
-gap:34px;flex-wrap:wrap}
-.top h1{font-family:"幼圆","YouYuan","华文圆体","Yuanti SC","Microsoft YaHei",sans-serif;
-font-size:54px;font-weight:600;color:#fff;margin:0;letter-spacing:6px;line-height:1.05}
+.top{background:#4a7de0;padding:26px 24px 24px;display:flex;align-items:baseline;
+gap:38px;flex-wrap:wrap}
+.top h1{font-family:"Segoe UI","Helvetica Neue",Arial,"PingFang SC",sans-serif;
+font-size:40px;font-weight:300;color:#fff;margin:0;letter-spacing:.4px;line-height:1.15}
+.top h1 b{font-weight:700}
 .tabs{display:flex;gap:4px}
 .tabs button{background:none;border:0;padding:6px 10px 8px;font:14px/1 "SimSun","Songti SC",serif;
 color:rgba(255,255,255,.78);cursor:pointer;border-bottom:2px solid transparent}
@@ -463,7 +459,7 @@ font:600 14px/1.4 inherit;cursor:pointer;text-decoration:none;display:inline-blo
 .btn:hover{background:#e8dcbd}
 .btn.ghost{background:transparent;color:#f2efe9;border:1px solid #4a5f58}
 .banner{margin:18px 32px;padding:12px 16px;background:#fdf3d8;border-left:4px solid #c9922b;font-size:14px}
-.scenbar{margin:0 32px;padding:12px 0 2px;font-size:13.5px;color:#3a3630;
+.scenbar{margin:0 24px;padding:12px 0 2px;font-size:13.5px;color:#3a3630;
 display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .scenbar b{color:#10241f}
 article.change{background:#fff;border:1px solid #e6e1d5;border-radius:6px;padding:14px 18px;margin-bottom:12px}
@@ -586,8 +582,6 @@ background:#fbfaf6;padding:13px 18px;margin-bottom:22px}
 .kstate.ok{border-left-color:#1f6b45;background:#f4faf6}
 .kstate.warn{border-left-color:#c9922b;background:#fdf8ec}
 .kstate .kt{font-size:14px;font-weight:600;color:#10241f}
-.kstate .kv{font-size:12.5px;color:#5a5447;margin-top:4px;
-font-family:ui-monospace,Consolas,monospace;word-break:break-all}
 .kmsg{padding:10px 14px;border-radius:5px;font-size:13px;margin-bottom:18px}
 .kmsg.ok{background:#eaf6ef;color:#1f6b45;border:1px solid #cfe8da}
 .kmsg.bad{background:#fbece9;color:#9c2f21;border:1px solid #f0d0cb}
@@ -702,7 +696,7 @@ def page(tr, flash="", ed="", tab=0, kmsg="", kok=False):
 <title>ContractTrace · 园区配套服务合作协议</title><style>{CSS}</style></head>
 <body data-tab="{tab}">
 <div class="top">
-  <h1>合同起草</h1>
+  <h1>Contract<b>Trace</b></h1>
   <div class="tabs">
     <button class="on" onclick="tab(0,this)">合同草稿</button>
     <button onclick="tab(1,this)">事实与来源</button>
