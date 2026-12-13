@@ -511,7 +511,7 @@ def load_evidence(materials_dir):
 # --------------------------------------------------------------------------
 FACT_SPECS = [
     dict(key="party_b", label="乙方签约主体", unit="",
-         pats=[r"乙方(?:全称|名称)[：:]\s*([\u4e00-\u9fa5A-Za-z（）()]{4,40})",
+         pats=[r"乙方(?:全称|名称)?[：:]\s*([\u4e00-\u9fa5A-Za-z（）()]{2,40})",
                r"【(全称待补|全称待定)】", r"(签约主体资料[^。]{0,18})"]),
     dict(key="price", label="合同总价", unit="万元（含税）",
          pats=[r"人民币\s*(\d+(?:\.\d+)?)\s*万元", r"含税\s*(\d+(?:\.\d+)?)\s*万元",
@@ -622,6 +622,10 @@ def extract_candidates(evs):
                         raw = f"{int(m.group(1))}月{int(m.group(2))}日 {m.group(3)}"
                     val = _norm(spec["key"], raw)
                     if val in ("", None):
+                        continue
+                    # 占位符不是取值：本地没有“待补/待定/待确认/另行”这类词
+                    if "【" in str(val) or "】" in str(val) or any(
+                            w in str(val) for w in ("待补", "待定", "待确认", "暂无", "另行", "未定")):
                         continue
                     window = text[max(0, m.start() - 45): m.end() + 45]
                     # 金额类：违约金、赔偿、保证金、定金不是合同总价
