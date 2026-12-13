@@ -28,3 +28,6 @@ _dump.txt
 
 # 原型运行时目录
 runs_app/
+
+# 提交信息临时文件
+.gitmsg.txt
