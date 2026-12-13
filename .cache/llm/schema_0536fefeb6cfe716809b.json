@@ -1,0 +1,53 @@
+{
+ "scenario": "保密协议签署前事实核对",
+ "facts": [
+  {
+   "key": "party_a",
+   "label": "甲方名称",
+   "unit": "",
+   "why": "主体写错协议对错误对象生效"
+  },
+  {
+   "key": "party_b",
+   "label": "乙方名称",
+   "unit": "",
+   "why": "主体写错无法约束实际服务方"
+  },
+  {
+   "key": "price",
+   "label": "合同金额",
+   "unit": "万元",
+   "why": "金额空缺无法确定违约金基数"
+  },
+  {
+   "key": "term",
+   "label": "服务期限",
+   "unit": "个月",
+   "why": "期限不明影响保密起算判断"
+  },
+  {
+   "key": "confidentiality",
+   "label": "保密期限",
+   "unit": "年",
+   "why": "期限空缺泄密追责无依据"
+  },
+  {
+   "key": "penalty",
+   "label": "违约金",
+   "unit": "万元",
+   "why": "数额空缺违约无法主张赔偿"
+  },
+  {
+   "key": "jurisdiction",
+   "label": "管辖法院",
+   "unit": "",
+   "why": "管辖地错将增加异地诉讼成本"
+  },
+  {
+   "key": "sign_date",
+   "label": "签署日期",
+   "unit": "日",
+   "why": "日期空缺保密起算点无法确定"
+  }
+ ]
+}

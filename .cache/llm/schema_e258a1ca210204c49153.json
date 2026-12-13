@@ -1,0 +1,53 @@
+{
+ "scenario": "保密协议签署前清点",
+ "facts": [
+  {
+   "key": "party_a",
+   "label": "甲方名称",
+   "unit": "",
+   "why": "名称错则协议对主体无效"
+  },
+  {
+   "key": "party_b",
+   "label": "乙方名称",
+   "unit": "",
+   "why": "名称错则无法约束乙方"
+  },
+  {
+   "key": "price",
+   "label": "合同金额",
+   "unit": "万元",
+   "why": "金额错影响违约金基数"
+  },
+  {
+   "key": "term",
+   "label": "服务期限",
+   "unit": "个月",
+   "why": "期限错影响保密起算"
+  },
+  {
+   "key": "confidentiality",
+   "label": "保密期限",
+   "unit": "年",
+   "why": "期限错则提前失去保护"
+  },
+  {
+   "key": "penalty",
+   "label": "违约金",
+   "unit": "万元",
+   "why": "金额错则索赔无依据"
+  },
+  {
+   "key": "jurisdiction",
+   "label": "管辖法院",
+   "unit": "",
+   "why": "管辖错则诉讼成本大增"
+  },
+  {
+   "key": "sign_date",
+   "label": "签署日期",
+   "unit": "日",
+   "why": "日期错则保密期起算错"
+  }
+ ]
+}

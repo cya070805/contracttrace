@@ -17,7 +17,7 @@ FILES = [
     "engine.py", "llm.py", "app.py", "md2docx.py", "make_change.py",
     "config.example.json",
 ]
-DIRS = ["资料", "资料_变更", "资料_复测样例", "runs", "docs", "截图", ".cache"]
+DIRS = ["资料", "资料_变更", "资料_复测样例", "资料_上传样例", "runs", "docs", "截图", ".cache"]
 
 SKIP = {"__pycache__", ".DS_Store", "_dump.txt", "extract.py", "dump.py", "crop_test.png"}
 

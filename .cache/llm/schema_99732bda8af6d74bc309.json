@@ -1,0 +1,53 @@
+{
+ "scenario": "园区配套服务合同签署前事实清点",
+ "facts": [
+  {
+   "key": "party_b",
+   "label": "乙方全称",
+   "unit": "",
+   "why": "主体不明无法签约和开票"
+  },
+  {
+   "key": "party_b_address",
+   "label": "乙方住所",
+   "unit": "",
+   "why": "影响管辖法院及送达地址"
+  },
+  {
+   "key": "prepay",
+   "label": "首付款比例",
+   "unit": "%",
+   "why": "V1为50%，V2为80%，财务未确认"
+  },
+  {
+   "key": "service_scope",
+   "label": "服务范围",
+   "unit": "",
+   "why": "附件一未定，验收无依据"
+  },
+  {
+   "key": "onsite",
+   "label": "紧急到场时限",
+   "unit": "小时",
+   "why": "夜间报修到场时间未确认"
+  },
+  {
+   "key": "sign_date",
+   "label": "签署日期",
+   "unit": "",
+   "why": "计划周五下午签，需确认具体日期"
+  },
+  {
+   "key": "term",
+   "label": "服务期限",
+   "unit": "个月",
+   "why": "进场日期未定，起算点不明"
+  },
+  {
+   "key": "acceptance",
+   "label": "验收标准",
+   "unit": "",
+   "why": "附件一缺失，无法验收付款"
+  }
+ ]
+}

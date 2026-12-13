@@ -1,0 +1,65 @@
+{
+ "scenario": "园区配套服务合同签署前事实核对",
+ "facts": [
+  {
+   "key": "party_b",
+   "label": "乙方全称",
+   "unit": "",
+   "why": "主体不明无法签章，合同可能无效"
+  },
+  {
+   "key": "prepay",
+   "label": "首付款比例",
+   "unit": "%",
+   "why": "V1为50%、V2为80%，财务未批80%"
+  },
+  {
+   "key": "service_scope",
+   "label": "服务范围",
+   "unit": "",
+   "why": "附件一未定，服务边界不清易争议"
+  },
+  {
+   "key": "acceptance",
+   "label": "验收标准",
+   "unit": "",
+   "why": "附件一缺失，付款与验收无依据"
+  },
+  {
+   "key": "onsite",
+   "label": "夜间到场时限",
+   "unit": "小时",
+   "why": "两小时仅为内部目标，未与对方确认"
+  },
+  {
+   "key": "penalty",
+   "label": "乙方延期责任",
+   "unit": "",
+   "why": "仅写另行协商，延期无约束力"
+  },
+  {
+   "key": "liability",
+   "label": "合作单位免责",
+   "unit": "",
+   "why": "服务中断全免责，甲方风险敞口大"
+  },
+  {
+   "key": "jurisdiction",
+   "label": "管辖法院",
+   "unit": "",
+   "why": "约定乙方所在地，甲方诉讼成本高"
+  },
+  {
+   "key": "sign_date",
+   "label": "签署日期",
+   "unit": "日",
+   "why": "计划周五下午签，主体附件未齐"
+  },
+  {
+   "key": "term",
+   "label": "进场日期",
+   "unit": "",
+   "why": "期限自进场起算，进场日未定"
+  }
+ ]
+}

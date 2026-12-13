@@ -1,0 +1,463 @@
+{
+  "generated_at": "2026-12-13T15:12:35",
+  "materials_dir": "D:\\上海理工大学\\大一\\学校项目\\小浣熊比赛项目\\资料_上传样例",
+  "scenario": "保密协议签署前事实核对",
+  "schema": [
+    {
+      "key": "party_b",
+      "label": "乙方签约主体",
+      "unit": "",
+      "why": ""
+    },
+    {
+      "key": "price",
+      "label": "合同总价",
+      "unit": "万元（含税）",
+      "why": ""
+    },
+    {
+      "key": "term",
+      "label": "服务期限",
+      "unit": "个月",
+      "why": ""
+    },
+    {
+      "key": "prepay",
+      "label": "首付款比例",
+      "unit": "%",
+      "why": ""
+    },
+    {
+      "key": "penalty",
+      "label": "甲方逾期违约金",
+      "unit": "%/日",
+      "why": ""
+    },
+    {
+      "key": "jurisdiction",
+      "label": "争议管辖",
+      "unit": "",
+      "why": ""
+    },
+    {
+      "key": "onsite",
+      "label": "紧急报修到场时限",
+      "unit": "小时",
+      "why": ""
+    },
+    {
+      "key": "sign_date",
+      "label": "计划签署日",
+      "unit": "",
+      "why": ""
+    },
+    {
+      "key": "deliver",
+      "label": "律师交稿时限",
+      "unit": "",
+      "why": ""
+    },
+    {
+      "key": "party_a",
+      "label": "甲方名称",
+      "unit": "",
+      "why": "主体写错协议对错误对象生效"
+    },
+    {
+      "key": "confidentiality",
+      "label": "保密期限",
+      "unit": "年",
+      "why": "期限空缺泄密追责无依据"
+    }
+  ],
+  "input_files": {
+    "保密协议草案.md": "f9f8e1a1b3cad2a3"
+  },
+  "evidence": [
+    {
+      "eid": "保密协议草案#1",
+      "source": "保密协议草案.md",
+      "kind": "文档",
+      "ts": "",
+      "speaker": "",
+      "role": "",
+      "ref": "保密协议草案#1",
+      "text": "# 保密协议（草案）\n甲方：上海某某精密制造有限公司\n乙方：南京某信息技术有限公司\n## 第一条 合作内容\n乙方为甲方提供仓储管理系统实施服务，合同金额 80 万元，服务期六个月。\n## 第二条 保密信息范围\n乙方因合作接触到的甲方客户名单、报价单、工艺参数均属保密信息。\n## 第三条 保密期限\n本协议保密期限为三年，自签署之日起计算。\n## 第四条 违约金",
+      "attachments": [],
+      "title": "保密协议草案",
+      "party": ""
+    },
+    {
+      "eid": "保密协议草案#2",
+      "source": "保密协议草案.md",
+      "kind": "文档",
+      "ts": "",
+      "speaker": "",
+      "role": "",
+      "ref": "保密协议草案#2",
+      "text": "乙方违反保密义务的，应向甲方支付违约金人民币 50 万元；造成损失超过违约金的，应当补足。\n## 第五条 争议解决\n因本协议发生争议，由乙方所在地人民法院管辖。\n## 第六条 签署\n本协议计划 2026 年 12 月 20 日签署。",
+      "attachments": [],
+      "title": "保密协议草案",
+      "party": ""
+    }
+  ],
+  "facts": {
+    "party_b": {
+      "key": "party_b",
+      "label": "乙方签约主体",
+      "unit": "",
+      "value": "南京某信息技术有限公司",
+      "decision": "南京某信息技术有限公司",
+      "decision_reason": "取最新且证据权重最高的说法",
+      "status": "待确认",
+      "confirmed": false,
+      "conflict": false,
+      "missing": false,
+      "values": [
+        "南京某信息技术有限公司"
+      ],
+      "sources": [
+        {
+          "eid": "保密协议草案#1",
+          "source": "保密协议草案.md",
+          "kind": "文档",
+          "ts": "",
+          "speaker": "",
+          "role": "",
+          "party": "",
+          "title": "保密协议草案",
+          "label": "保密协议草案",
+          "quote": "乙方：南京某信息技术有限公司",
+          "confirmed": false,
+          "why": "保密协议草案#1载明乙方签约主体为南京某信息技术有限公司，属待确认的草案口径。",
+          "group": 0,
+          "rep": true
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            0
+          ],
+          "why": "保密协议草案#1载明乙方签约主体为南京某信息技术有限公司，属待确认的草案口径。",
+          "rep_index": 0,
+          "members": [
+            0
+          ]
+        }
+      ]
+    },
+    "price": {
+      "key": "price",
+      "label": "合同总价",
+      "unit": "万元（含税）",
+      "value": 80.0,
+      "decision": 80.0,
+      "decision_reason": "取最新且证据权重最高的说法",
+      "status": "待确认",
+      "confirmed": false,
+      "conflict": false,
+      "missing": false,
+      "values": [
+        80.0
+      ],
+      "sources": [
+        {
+          "eid": "保密协议草案#1",
+          "source": "保密协议草案.md",
+          "kind": "文档",
+          "ts": "",
+          "speaker": "",
+          "role": "",
+          "party": "",
+          "title": "保密协议草案",
+          "label": "保密协议草案",
+          "quote": "乙方为甲方提供仓储管理系统实施服务，合同金额 80 万元，服务期六个月。",
+          "confirmed": false,
+          "why": "保密协议草案#1载明合同金额80万元及六个月服务期，属待确认的报价口径。",
+          "group": 0,
+          "rep": true
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            0
+          ],
+          "why": "保密协议草案#1载明合同金额80万元及六个月服务期，属待确认的报价口径。",
+          "rep_index": 0,
+          "members": [
+            0
+          ]
+        }
+      ]
+    },
+    "term": {
+      "key": "term",
+      "label": "服务期限",
+      "unit": "个月",
+      "value": 6,
+      "decision": 6,
+      "decision_reason": "取最新且证据权重最高的说法",
+      "status": "待确认",
+      "confirmed": false,
+      "conflict": false,
+      "missing": false,
+      "values": [
+        6
+      ],
+      "sources": [
+        {
+          "eid": "保密协议草案#1",
+          "source": "保密协议草案.md",
+          "kind": "文档",
+          "ts": "",
+          "speaker": "",
+          "role": "",
+          "party": "",
+          "title": "保密协议草案",
+          "label": "保密协议草案",
+          "quote": "服务期六个月",
+          "confirmed": false,
+          "why": "保密协议草案#1载明服务期六个月，属待确认的草案口径。",
+          "group": 0,
+          "rep": true
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            0
+          ],
+          "why": "保密协议草案#1载明服务期六个月，属待确认的草案口径。",
+          "rep_index": 0,
+          "members": [
+            0
+          ]
+        }
+      ]
+    },
+    "jurisdiction": {
+      "key": "jurisdiction",
+      "label": "争议管辖",
+      "unit": "",
+      "value": "乙方所在地",
+      "decision": "乙方所在地",
+      "decision_reason": "取最新且证据权重最高的说法",
+      "status": "待确认",
+      "confirmed": false,
+      "conflict": false,
+      "missing": false,
+      "values": [
+        "乙方所在地"
+      ],
+      "sources": [
+        {
+          "eid": "保密协议草案#2",
+          "source": "保密协议草案.md",
+          "kind": "文档",
+          "ts": "",
+          "speaker": "",
+          "role": "",
+          "party": "",
+          "title": "保密协议草案",
+          "label": "保密协议草案",
+          "quote": "因本协议发生争议，由乙方所在地人民法院管辖。",
+          "confirmed": false,
+          "why": "保密协议草案#2中的管辖约定，属待确认的草案口径。",
+          "group": 0,
+          "rep": true
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            0
+          ],
+          "why": "保密协议草案#2中的管辖约定，属待确认的草案口径。",
+          "rep_index": 0,
+          "members": [
+            0
+          ]
+        }
+      ]
+    },
+    "sign_date": {
+      "key": "sign_date",
+      "label": "计划签署日",
+      "unit": "",
+      "value": "2026 年 12 月 20 日",
+      "decision": "2026 年 12 月 20 日",
+      "decision_reason": "取最新且证据权重最高的说法",
+      "status": "待确认",
+      "confirmed": false,
+      "conflict": false,
+      "missing": false,
+      "values": [
+        "2026 年 12 月 20 日"
+      ],
+      "sources": [
+        {
+          "eid": "保密协议草案#2",
+          "source": "保密协议草案.md",
+          "kind": "文档",
+          "ts": "",
+          "speaker": "",
+          "role": "",
+          "party": "",
+          "title": "保密协议草案",
+          "label": "保密协议草案",
+          "quote": "本协议计划 2026 年 12 月 20 日签署",
+          "confirmed": false,
+          "why": "保密协议草案#2载明计划签署日为2026年12月20日，属待确认的草案口径。",
+          "group": 0,
+          "rep": true
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            0
+          ],
+          "why": "保密协议草案#2载明计划签署日为2026年12月20日，属待确认的草案口径。",
+          "rep_index": 0,
+          "members": [
+            0
+          ]
+        }
+      ]
+    },
+    "party_a": {
+      "key": "party_a",
+      "label": "甲方名称",
+      "unit": "",
+      "value": "上海某某精密制造有限公司",
+      "decision": "上海某某精密制造有限公司",
+      "decision_reason": "取最新且证据权重最高的说法",
+      "status": "待确认",
+      "confirmed": false,
+      "conflict": false,
+      "missing": false,
+      "values": [
+        "上海某某精密制造有限公司"
+      ],
+      "sources": [
+        {
+          "eid": "保密协议草案#1",
+          "source": "保密协议草案.md",
+          "kind": "文档",
+          "ts": "",
+          "speaker": "",
+          "role": "",
+          "party": "",
+          "title": "保密协议草案",
+          "label": "保密协议草案",
+          "quote": "甲方：上海某某精密制造有限公司",
+          "confirmed": false,
+          "why": "保密协议草案#1中甲方名称的记载，属待确认的草案口径。",
+          "group": 0,
+          "rep": true
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            0
+          ],
+          "why": "保密协议草案#1中甲方名称的记载，属待确认的草案口径。",
+          "rep_index": 0,
+          "members": [
+            0
+          ]
+        }
+      ]
+    },
+    "confidentiality": {
+      "key": "confidentiality",
+      "label": "保密期限",
+      "unit": "年",
+      "value": "3",
+      "decision": "3",
+      "decision_reason": "取最新且证据权重最高的说法",
+      "status": "待确认",
+      "confirmed": false,
+      "conflict": false,
+      "missing": false,
+      "values": [
+        "3"
+      ],
+      "sources": [
+        {
+          "eid": "保密协议草案#1",
+          "source": "保密协议草案.md",
+          "kind": "文档",
+          "ts": "",
+          "speaker": "",
+          "role": "",
+          "party": "",
+          "title": "保密协议草案",
+          "label": "保密协议草案",
+          "quote": "本协议保密期限为三年",
+          "confirmed": false,
+          "why": "保密协议草案#1载明保密期限为三年，属待确认的草案口径。",
+          "group": 0,
+          "rep": true
+        }
+      ],
+      "groups": [
+        {
+          "ids": [
+            0
+          ],
+          "why": "保密协议草案#1载明保密期限为三年，属待确认的草案口径。",
+          "rep_index": 0,
+          "members": [
+            0
+          ]
+        }
+      ]
+    }
+  },
+  "risks": [
+    {
+      "id": "R05",
+      "title": "争议由乙方所在地法院管辖，对甲方不利",
+      "level": "中",
+      "evidence": [
+        "A01",
+        "A03"
+      ],
+      "laws": [
+        "cpl35",
+        "470"
+      ],
+      "clause": "C7",
+      "suggest": "改为甲方住所地或合同履行地法院管辖",
+      "detail": "合同履行地为甲方园区，选择甲方住所地符合《民事诉讼法》第35条列举的连接点。"
+    },
+    {
+      "id": "R10",
+      "title": "签署日与律师交稿日倒排过紧，补件未完成即签署",
+      "level": "中",
+      "evidence": [
+        "MAIL-02",
+        "MTG-01"
+      ],
+      "laws": [
+        "502"
+      ],
+      "clause": "C8",
+      "suggest": "把“附件一确认 + 乙方主体资料”列为签署前置条件，倒排交付清单",
+      "detail": "计划 11 月 27 日周五下午签署，律师仅 11 月 26 日 17:30 前出一版，主体与附件一均未到位。"
+    }
+  ],
+  "clauses": [],
+  "version": "v0.151235",
+  "diff": {
+    "changed": [],
+    "added": [],
+    "removed": [],
+    "files_changed": [],
+    "summary": "首次生成，无历史版本可比对"
+  }
+}
