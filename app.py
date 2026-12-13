@@ -365,19 +365,21 @@ def render_history(tr):
 
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;background:#f6f5f2;color:#1a1a1a;
+*{box-sizing:border-box}body{margin:0;background:#ffffff;color:#1a1a1a;
 font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 a{color:#0d4f4a}
-.top{background:#2b302e;padding:0}
-.tabs{display:flex;gap:2px;margin:0;padding:0 24px;border-bottom:1px solid #3b423f}
-.tabs button{background:none;border:0;padding:13px 15px;font:13px/1 "SimSun","Songti SC",serif;
-color:#a8b0ac;cursor:pointer;border-bottom:2px solid transparent}
-.tabs button.on{color:#fff;border-bottom-color:#d9c9a3;font-weight:600}
-.top h1{font-family:"SimHei","Heiti SC","Microsoft YaHei",sans-serif;font-size:34px;
-font-weight:700;color:#fff;margin:20px 24px 22px;letter-spacing:2px}
-.scenbar{margin:0 24px;padding:14px 0 2px;font-size:13.5px;color:#3a3630;
-display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.scenbar b{color:#10241f}
+.top{background:#1d4ed8;padding:16px 24px;display:flex;align-items:baseline;
+justify-content:space-between;gap:24px;flex-wrap:wrap}
+.top h1{font-family:"SimHei","Heiti SC","Microsoft YaHei",sans-serif;font-size:46px;
+font-weight:700;color:#fff;margin:0;letter-spacing:3px;line-height:1.1}
+.tabs{display:flex;gap:4px}
+.tabs button{background:none;border:0;padding:6px 10px 8px;font:14px/1 "SimSun","Songti SC",serif;
+color:rgba(255,255,255,.72);cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:#fff;border-bottom-color:#fff;font-weight:600}
+.scenbar{margin:18px 24px 6px;padding:0;font-size:17px;color:#1a1a1a;
+display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.scenbar b{color:#10241f;font-weight:700}
+.scenbar .pill{font-size:13px;padding:4px 12px}
 .dlbar{display:flex;align-items:center;gap:10px;margin:22px 0 8px;font-size:13px;color:#5a5447}
 .dbtn{display:inline-block;padding:8px 20px;border:1px solid #10241f;border-radius:4px;
 background:#10241f;color:#fff;text-decoration:none;font-size:13px;letter-spacing:.5px}
@@ -592,16 +594,19 @@ def page(tr, flash="", ed=""):
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>ContractTrace · 园区配套服务合作协议</title><style>{CSS}</style></head><body>
 <div class="top">
+  <h1>合同起草</h1>
   <div class="tabs">
     <button class="on" onclick="tab(0,this)">合同草稿</button>
     <button onclick="tab(1,this)">事实与来源</button>
     <button onclick="tab(2,this)">版本变更</button>
     <button onclick="tab(3,this)">材料管理</button>
   </div>
-  <h1>合同起草</h1>
 </div>
-<div class="scenbar">场景判定：<b>{e(scenario)}</b>　·　本次必须确认 <b>{len(tr['facts'])}</b> 项事实
-（<span class="pill ok">已确认 {green}</span> <span class="pill warn">待确认 {len(tr['facts']) - green}</span>）</div>
+<div class="scenbar">
+  <b>{e(scenario)}</b>
+  <span class="pill ok">已确认 {green}</span>
+  <span class="pill warn">待确认 {len(tr['facts']) - green}</span>
+</div>
 <div class="panel on">
   <div class="stats">
     <div><b>{len(tr['evidence'])}</b>材料片段</div>
