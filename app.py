@@ -144,7 +144,7 @@ def render_clauses(tr):
             for r in risk_obj) or '<div class="muted">无未处理风险</div>'
         body = "".join(f"<p>{e(line)}</p>" for line in c["text"].split("\n"))
         out.append(f"""
-<article class="clause">
+<article class="clause" id="{e(c["id"])}">
   <header>
     <h3>{e(c["title"])}</h3>
     {pills(c["status"])}
@@ -152,6 +152,17 @@ def render_clauses(tr):
   </header>
   <div class="body">{body}</div>
   <div class="note">律师提示：{e(c["note"])}</div>
+  <details class="editc">
+    <summary>✎ 编辑这一条</summary>
+    <form method="post" action="/clause">
+      <input type="hidden" name="id" value="{e(c["id"])}">
+      <textarea class="editor small" name="text">{e(c["text"])}</textarea>
+      <div class="row">
+        <button class="btn" type="submit">保存这一条</button>
+        <span class="muted">如果改到金额 / 比例 / 期限这类事实，保存后会在「事实与来源」新增一条 <b>用户手动添加</b> 的记录</span>
+      </div>
+    </form>
+  </details>
   <details>
     <summary>查看依据材料（{total} 条，已合并重复）· 法源 · 风险</summary>
     <div class="cols">
@@ -317,6 +328,9 @@ p.same{margin:4px 0;color:#4a463e}
 .empty{padding:40px;text-align:center;color:#8a8474;background:#fff;border:1px dashed #ddd8cc;border-radius:6px}
 .editor{width:100%;min-height:320px;font-family:ui-monospace,Consolas,monospace;font-size:13px;
 border:1px solid #ddd8cc;border-radius:4px;padding:14px;background:#fff;line-height:1.7}
+.editor.small{min-height:150px;font-family:inherit;font-size:13.5px;margin:8px 0}
+details.editc{margin-top:10px;border-top:1px dashed #e6e1d5;padding-top:8px}
+details.editc summary{font-size:13px;color:#0d4f4a;cursor:pointer}
 .row{display:flex;gap:12px;align-items:center;margin:14px 0}
 select{padding:8px;border:1px solid #ddd8cc;border-radius:4px;font:inherit;background:#fff}
 .dl{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
@@ -347,8 +361,6 @@ h3.sec{font-size:15px;margin:26px 0 8px;color:#10241f}
 JS = """
 function tab(i,btn){document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('on',i===j));
 document.querySelectorAll('.tabs button').forEach((b,j)=>b.classList.toggle('on',i===j));}
-function loadMat(f){fetch('/api/material?f='+encodeURIComponent(f)).then(r=>r.text())
- .then(t=>{document.getElementById('mt').value=t;});}
 (function(){
   function setupDrop(dzId, inputId, statusId){
     var dz=document.getElementById(dzId), fi=document.getElementById(inputId), st=document.getElementById(statusId);
@@ -418,27 +430,6 @@ def page(tr, flash="", ed=""):
     except OSError:
         files = []
     file_rows = "".join(file_row(x) for x in files) or '<div class="empty">当前没有材料</div>'
-    editable = [x for x in files if x.lower().endswith((".md", ".json", ".txt", ".csv"))]
-    default_ed = ("03_电话及会议纪要.md" if "03_电话及会议纪要.md" in editable
-                  else (editable[0] if editable else ""))
-    cur = ed if (ed and ed in editable) else default_ed
-    if cur:
-        try:
-            content = open(os.path.join(WORK, cur), encoding="utf-8").read()
-        except Exception:
-            content = ""
-        editor_html = f"""<form method="post" action="/edit">
-    <div class="row">
-      <span class="edname">正在编辑：<b>{e(cur)}</b></span>
-      <button class="btn" type="submit">保存并重新分析</button>
-      <span class="muted">只重算受影响的事实与条款，并生成变更单</span>
-    </div>
-    <input type="hidden" name="f" value="{e(cur)}">
-    <textarea class="editor" id="mt" name="text">{e(content)}</textarea>
-  </form>"""
-    else:
-        editor_html = ('<div class="empty">当前材料里没有可直接编辑的文本文件'
-                       '（Word/PDF 只能查看，不能原地改）。</div>')
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>ContractTrace · 园区配套服务合作协议</title><style>{CSS}</style></head><body>
 <div class="top">
@@ -485,8 +476,8 @@ def page(tr, flash="", ed=""):
   </div>
 
   <h3 class="sec">② 当前这批材料（{len(files)} 份）</h3>
-  <p class="muted">在这一批里面增删、或者原地改某一份——改完只重算受影响的部分，并生成变更单。
-    也可以 <a href="/?reset=1">恢复成赛题样例</a>。</p>
+  <p class="muted">在这一批里面增删：删掉一份、或追加一份新的，都会按新的一组材料重新分析并生成变更单。
+    改条款内容请去「合同草稿」页逐条编辑。也可以 <a href="/?reset=1">恢复成赛题样例</a>。</p>
   <div class="filelist">{file_rows}</div>
   <div class="drop small" id="drop2" data-mode="append">
     <b>＋ 再加几份到这个分析里</b>
@@ -494,9 +485,6 @@ def page(tr, flash="", ed=""):
     <input type="file" id="files2" multiple accept=".docx,.pdf,.json,.md,.txt,.csv" hidden>
     <div class="muted" id="dzstatus2"></div>
   </div>
-
-  <h3 class="sec" id="edit">③ 原地改一份材料</h3>
-  {editor_html}
 </div>
 <div class="footer">ContractTrace · 初赛原型 · 材料来源：小浣熊杯 FDE 黑客松 · 题号 01</div>
 <script>{JS}</script></body></html>"""
@@ -590,19 +578,36 @@ class H(BaseHTTPRequestHandler):
                 f"　识别事实 {len(tr['facts'])} 项")})
             return
 
-        txt = unquote_plus(parts.get("text", ""))
-        if fn.endswith(".json"):
-            try:
-                json.loads(txt)
-            except Exception as ex:
-                self._send(303, "", extra={"Location": "/?flash=" + quote(f"JSON 格式不合法，未保存：{ex}")})
+        if path == "/clause":
+            cid = unquote_plus(parts.get("id", "")).strip()
+            txt = unquote_plus(parts.get("text", "")).replace("\r\n", "\n").strip()
+            if not cid or not txt:
+                self._send(303, "", extra={"Location": "/?flash=" + quote("条款内容为空，未保存")})
                 return
-        with open(os.path.join(WORK, fn), "w", encoding="utf-8") as f:
-            f.write(txt)
-        _, tr, diff = engine.run(WORK, RUNS)
-        msg = (f"已保存 {fn} 并重新分析：影响条款 {('、'.join(c['id'] for c in diff['changed'])) or '无'}"
-               if diff["changed"] else f"已保存 {fn}，条款未发生变化")
-        self._send(303, "", extra={"Location": "/?flash=" + quote(msg) + "&ed=" + quote(fn)})
+            tr0 = latest() or {}
+            facts0 = tr0.get("facts", {})
+            engine.save_override(WORK, cid, txt)
+            hits = []
+            for cand in engine.facts_in_text(txt):
+                f = facts0.get(cand.key)
+                old_vals = [str(v) for v in (f or {}).get("values", [])]
+                if f is None or str(cand.value) not in old_vals:
+                    hits.append(f"{(f or {}).get('label', cand.key)} = {cand.value}")
+            extra = ""
+            if hits:
+                same = any(x.text.strip() == txt for x in engine.load_manual(WORK))
+                if not same:
+                    engine.append_manual(WORK, txt, cid)
+                    extra = f"；已写入事实页（用户手动添加）：{'、'.join(hits)}"
+                else:
+                    extra = f"；事实页已有相同记录：{'、'.join(hits)}"
+            else:
+                extra = "；没有新增的事实取值"
+            engine.run(WORK, RUNS)
+            self._send(303, "", extra={"Location": "/?flash=" + quote(f"已保存 {cid}{extra}") + "#" + cid})
+            return
+
+        self._send(404, "not found")
 
     def _handle_upload(self, raw, mode="replace"):
         ctype = self.headers.get("Content-Type", "")

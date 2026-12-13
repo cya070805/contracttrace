@@ -48,6 +48,8 @@ class Evidence:
 
     def label(self):
         """一句话说清这条材料是什么，例如：甲方 · 陈昕（财务） · 11-25 11:42。"""
+        if self.kind == "用户确认":
+            return f"用户手动添加 · {self.ts}"
         bits = []
         if self.party:
             bits.append(self.party)
@@ -244,6 +246,73 @@ def _looks_like_contract(path):
         return False
 
 
+# --------------------------------------------------------------------------
+# 人工介入：律师在草稿里改条款 → 沉淀成"用户确认"证据 + 条款覆盖
+# --------------------------------------------------------------------------
+MANUAL_FILE = "_manual.json"
+OVERRIDE_FILE = "_clauses.json"
+
+
+def load_manual(materials_dir):
+    p = os.path.join(materials_dir, MANUAL_FILE)
+    if not os.path.exists(p):
+        return []
+    try:
+        data = json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return []
+    evs = []
+    for m in data.get("items", []):
+        evs.append(Evidence(eid="", source=MANUAL_FILE, kind="用户确认",
+                            ts=m.get("ts", ""), speaker=m.get("speaker", "律师"),
+                            role="", ref=m.get("id", ""), text=m.get("text", ""),
+                            title=m.get("clause", ""), party="用户"))
+    return evs
+
+
+def load_overrides(materials_dir):
+    p = os.path.join(materials_dir, OVERRIDE_FILE)
+    if not os.path.exists(p):
+        return {}
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def append_manual(materials_dir, text, clause_id="", ts=None):
+    """把律师在草稿里的手动修改记为一条人工确认证据。"""
+    p = os.path.join(materials_dir, MANUAL_FILE)
+    data = {"items": []}
+    if os.path.exists(p):
+        try:
+            data = json.load(open(p, encoding="utf-8"))
+        except Exception:
+            data = {"items": []}
+    items = data.setdefault("items", [])
+    ts = ts or dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    mid = f"MANUAL-{len(items) + 1:02d}"
+    items.append(dict(id=mid, ts=ts, clause=clause_id,
+                      text=text.strip()[:600], speaker="律师"))
+    json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return mid
+
+
+def save_override(materials_dir, clause_id, text, at=None):
+    p = os.path.join(materials_dir, OVERRIDE_FILE)
+    data = load_overrides(materials_dir)
+    at = at or dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    data[clause_id] = dict(text=text, at=at)
+    json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+def facts_in_text(text):
+    """从一段文字里抽出可能涉及的事实候选（用于判断律师改了哪些事实）。"""
+    ev = Evidence(eid="TMP", source="", kind="用户确认", ts="", speaker="", role="",
+                  ref="", text=text)
+    return extract_candidates([ev])
+
+
 def load_evidence(materials_dir):
     evs = []
     for f in sorted(os.listdir(materials_dir)):
@@ -278,6 +347,8 @@ def load_evidence(materials_dir):
                 evs += parse_generic(p, f)
         except Exception as e:
             print(f"!! 解析失败 {f}: {e}")
+    # 律师在草稿里的手动确认，作为一类特殊证据参与抽取
+    evs += load_manual(materials_dir)
     # 生成唯一 eid
     seen = {}
     for e in evs:
@@ -301,7 +372,8 @@ FACT_SPECS = [
     dict(key="term", label="服务期限", unit="个月",
          pats=[r"十二个月", r"(\d+)\s*个月", r"服务期一年", r"一年"]),
     dict(key="prepay", label="首付款比例", unit="%",
-         pats=[r"首付款?[^0-9]{0,12}(\d+)\s*%", r"(\d+)\s*%.{0,8}首付", r"支付\s*(\d+)\s*%"]),
+         pats=[r"首付款?[^0-9]{0,40}(\d+)\s*%", r"合同总价的\s*(\d+)\s*%",
+               r"(\d+)\s*%.{0,8}首付", r"支付\s*(\d+)\s*%"]),
     dict(key="penalty", label="甲方逾期违约金", unit="%/日",
          pats=[r"每日按[^。，]{0,20}?(\d+(?:\.\d+)?)\s*%"]),
     dict(key="jurisdiction", label="争议管辖", unit="",
@@ -316,7 +388,7 @@ FACT_SPECS = [
 
 CONFIRM_PATS = [r"确认", r"同意", r"批准", r"已签署", r"达成一致"]
 NEG_PATS = [r"(未|没|尚未|尚|待|不)确认", r"请先不要", r"待协商", r"另行协商"]
-WEIGHT = {"合同": 3, "邮件": 2, "纪要": 2, "聊天": 1, "清单": 2, "模板": 0}
+WEIGHT = {"合同": 3, "邮件": 2, "纪要": 2, "聊天": 1, "清单": 2, "模板": 0, "用户确认": 4}
 # 冲突时取哪一个口径定稿：min = 取对甲方风险较低的口径
 CONFLICT_POLICY = {"prepay": "min"}
 
@@ -393,7 +465,8 @@ def extract_candidates(evs):
                     neg = any(re.search(n, window) for n in NEG_PATS)
                     pos = any(re.search(c, window) for c in CONFIRM_PATS)
                     # 合同草稿本身不算“已确认”：那是对方发来的待审稿
-                    confirmed = bool(pos and not neg and ev.kind != "合同")
+                    # 律师在合同草稿里手动改并确认的内容，直接算已确认
+                    confirmed = (ev.kind == "用户确认") or bool(pos and not neg and ev.kind != "合同")
                     cands.append(Candidate(spec["key"], val, ev, quote, confirmed,
                                            WEIGHT.get(ev.kind, 1)))
     # 同一来源同一取值只保留一次（多个正则命中同一句话）
@@ -1142,6 +1215,14 @@ def run(materials_dir, out_dir, tag=""):
     # 只有识别到"服务/采购类合同"的核心要素时，才套用园区服务合同的条款模板
     is_known_case = all(k in facts for k in ("price", "term", "prepay"))
     clauses = draft_clauses(facts, risks, evs) if is_known_case else []
+    # 律师手动改过的条款覆盖模板文本
+    overrides = load_overrides(materials_dir)
+    for c in clauses:
+        o = overrides.get(c["id"])
+        if o:
+            c["text"] = o["text"]
+            c["edited_at"] = o.get("at", "")
+            c["note"] = f"本条由律师于 {o.get('at', '')} 手动修订，模板不再覆盖"
 
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir = os.path.join(out_dir, f"run_{stamp}")
