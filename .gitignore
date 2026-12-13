@@ -1,5 +1,6 @@
 # 密钥与本地生成物，不入库
 config.json
+.user_key.json
 
 __pycache__/
 *.pyc

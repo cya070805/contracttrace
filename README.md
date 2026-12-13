@@ -63,20 +63,27 @@
 
 ### 2.2 LLM 配置（可选）
 
-```bash
-cp config.example.json config.json    # 填入自己的 key（config.json 已在 .gitignore 中）
-# 或者用环境变量
-export LLM_API_KEY=sk-xxx
-```
+页面右上第 5 个页签 **「API Key 管理」**：填自己的 Key，点「保存并使用」立刻生效，点「测试连接」会真发一次调用验证通不通，点「清除，用内置」就退回默认。不用改代码、不用重启。
 
-默认走 DeepSeek（`https://api.deepseek.com/chat/completions`，`deepseek-chat`），换成任意 OpenAI 兼容端点只需改 `base_url` / `model`。
+优先级（从高到低）：
+
+| 顺序 | 来源 | 怎么设 |
+|---|---|---|
+| 1 | 环境变量 | `export LLM_API_KEY=sk-xxx` |
+| 2 | **页面里填的** | 「API Key 管理」页，写入本机 `.user_key.json`（已 gitignore） |
+| 3 | 内置 Key | `cp config.example.json config.json` 后填 key |
+
+Key 只写在本机磁盘，不上传、也不会进入导出的 DOCX/PDF。页面里只显示掩码（`sk-b8c…0e12`），不回显全文。
+
+默认走 DeepSeek（`https://api.deepseek.com/chat/completions`，`deepseek-chat`），换成任意 OpenAI 兼容端点只需在同一个页面填 `base_url` / `model`。
 
 **离线可跑**：不加 key 也能完整运行（规则抽取 + 规则合并），只是没有批注。
 `.cache/llm/` 里缓存了公开样例的批注结果，评委即使不配 key，打开原型也能看到完整的证据链效果。
+换 Key 不会让已有缓存失效、也不会重复计费——只有真的发起一次新分析时才会调用。
 
 ### 2.3 换一组材料怎么用（材料管理页）
 
-第 5 个页签「材料管理」把两件事分开了：
+第 4 个页签「材料管理」把两件事分开了：
 
 | 区块 | 干什么 | 会不会清空 |
 |---|---|---|
@@ -233,6 +240,7 @@ Windows 用户可双击 `一键运行.bat`。
 ├── app.py                  零依赖原型（标准库 http.server）
 ├── .cache/llm/             LLM 批注缓存（随仓库提交，无 key 也能看到完整证据链）
 ├── config.example.json     配置样例（复制成 config.json 后填 key）
+├── .user_key.json          在「API Key 管理」页填的 key（本机生成，已 gitignore）
 ├── 资料/                   赛题原始材料（4 份 + 附件 4 份）
 ├── 资料_变更/              更换一组输入（预置 MTG-02，用于复测演示）
 ├── runs/                   每次生成的快照（docx / md / trace / changelog）

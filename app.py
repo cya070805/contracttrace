@@ -364,6 +364,51 @@ def render_history(tr):
     return head + "".join(cards)
 
 
+def render_apikey(kmsg="", kok=False):
+    """API Key 管理面板：留空不填就用内置 Key，填了立刻生效。"""
+    src = llm.source()
+    who = {"builtin": ("ok", "内置 Key（作者提供，可直接试用）"),
+           "page": ("ok", "你在本页填写的 Key"),
+           "env": ("ok", "环境变量 LLM_API_KEY"),
+           "none": ("warn", "还没有可用的 Key")}[src]
+    if llm.available():
+        cur = f"{llm.mask()}　·　{e(llm.BASE)}　·　{e(llm.MODEL)}"
+    else:
+        cur = "场景判定、事实抽取与批注会退回规则模式，其余功能照常。"
+    msg = ""
+    if kmsg:
+        msg = f'<div class="kmsg {"ok" if kok else "bad"}">{e(kmsg)}</div>'
+    return f"""<div class="kp">
+  <div class="kstate {who[0]}">
+    <div class="kt">当前生效：{who[1]}</div>
+    <div class="kv">{cur}</div>
+  </div>
+  {msg}
+  <form method="post" action="/apikey" autocomplete="off">
+    <div class="row"><span class="lab">API Key</span>
+      <input type="password" name="api_key" spellcheck="false"
+             placeholder="sk-…（留空 = 继续用当前 Key）"></div>
+    <div class="hint">只写在本机 .user_key.json，不上传、也不会出现在导出的合同里。</div>
+    <div class="row"><span class="lab">接口地址</span>
+      <input type="text" name="base_url" spellcheck="false"
+             placeholder="{e(llm.DEFAULT_BASE)}（可选，OpenAI 兼容端点）"></div>
+    <div class="row"><span class="lab">模型名</span>
+      <input type="text" name="model" spellcheck="false" placeholder="deepseek-chat（可选）"></div>
+    <div class="btns">
+      <button class="kb pri" type="submit" name="action" value="save">保存并使用</button>
+      <button class="kb" type="submit" name="action" value="test">测试连接</button>
+      <button class="kb gh" type="submit" name="action" value="clear"
+              onclick="return confirm('清除后回到内置 Key，确定？')">清除，用内置</button>
+    </div>
+  </form>
+  <div class="kfoot">
+    优先级：环境变量 &gt; 本页填写 &gt; 内置 Key。填了就用你的，清掉就退回内置的，不用改代码。<br>
+    已跑过的分析结果在磁盘缓存里（.cache/llm），换 Key 不会让它们作废、也不会重复计费；
+    只有上传新材料、真的发起一次新分析时，才会用新 Key 去调用。
+  </div>
+</div>"""
+
+
 CSS = """
 *{box-sizing:border-box}body{margin:0;background:#ffffff;color:#1a1a1a;
 font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
@@ -508,7 +553,34 @@ color:#10241f;cursor:pointer;text-decoration:none;white-space:nowrap}
 .edname{font-size:13px;color:#5a5447}
 .drop b{display:block;font-size:15px;margin-bottom:6px;color:#10241f}
 h3.sec{font-size:15px;margin:26px 0 8px;color:#10241f}
-.footer{color:#8a8474;font-size:12px;padding:0 32px 40px}
+.kp{max-width:760px}
+.kstate{border:1px solid #e6e1d5;border-left:4px solid #b9b19d;border-radius:6px;
+background:#fbfaf6;padding:13px 18px;margin-bottom:22px}
+.kstate.ok{border-left-color:#1f6b45;background:#f4faf6}
+.kstate.warn{border-left-color:#c9922b;background:#fdf8ec}
+.kstate .kt{font-size:14px;font-weight:600;color:#10241f}
+.kstate .kv{font-size:12.5px;color:#5a5447;margin-top:4px;
+font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+.kmsg{padding:10px 14px;border-radius:5px;font-size:13px;margin-bottom:18px}
+.kmsg.ok{background:#eaf6ef;color:#1f6b45;border:1px solid #cfe8da}
+.kmsg.bad{background:#fbece9;color:#9c2f21;border:1px solid #f0d0cb}
+.kp .row{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.kp .lab{width:76px;flex:none;font-size:13px;color:#5a5447;text-align:right}
+.kp input{flex:1;padding:9px 12px;border:1px solid #ddd6c7;border-radius:5px;background:#fff;
+color:#10241f;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.kp input::placeholder{color:#b5ae9f}
+.kp input:focus{outline:0;border-color:#4a7de0;box-shadow:0 0 0 3px rgba(74,125,224,.13)}
+.kp .hint{font-size:12px;color:#8a8474;margin:-6px 0 16px 90px}
+.kp .btns{display:flex;gap:10px;margin:20px 0 0 90px;flex-wrap:wrap}
+.kb{padding:8px 20px;border:1px solid #d8d2c4;border-radius:5px;background:#fff;color:#10241f;
+font-family:inherit;font-size:13px;cursor:pointer}
+.kb:hover{background:#f2f7f5;border-color:#0d4f4a}
+.kb.pri{background:#4a7de0;border-color:#4a7de0;color:#fff}
+.kb.pri:hover{background:#3d6ed0;border-color:#3d6ed0}
+.kb.gh{color:#8a8474}
+.kb.gh:hover{color:#9c2f21;border-color:#f0d0cb;background:#fdf4f2}
+.kfoot{font-size:12px;color:#8a8474;line-height:1.9;margin-top:26px;padding-top:14px;
+border-top:1px dashed #e6e1d5}
 """
 
 JS = """
@@ -521,6 +593,14 @@ function restoreScroll(){
   }catch(e){}
 }
 window.addEventListener('load', restoreScroll);
+(function(){
+  var t=parseInt(document.body.getAttribute('data-tab')||'0',10)||0;
+  if(!t) return;
+  var ps=document.querySelectorAll('.panel'), bs=document.querySelectorAll('.tabs button');
+  if(!ps[t]) return;
+  for(var i=0;i<ps.length;i++) ps[i].classList.toggle('on', i===t);
+  for(var j=0;j<bs.length;j++) bs[j].classList.toggle('on', j===t);
+})();
 (function(){
   function setupDrop(dzId, inputId, statusId){
     var dz=document.getElementById(dzId), fi=document.getElementById(inputId), st=document.getElementById(statusId);
@@ -569,7 +649,7 @@ def file_row(name):
             f'<button class="mini danger" type="submit">删除</button></form></div>')
 
 
-def page(tr, flash="", ed=""):
+def page(tr, flash="", ed="", tab=0, kmsg="", kok=False):
     if not tr:
         return f"<html><body style='font-family:sans-serif;padding:40px'>尚未生成，请先运行 engine.py</body></html>"
     d = tr.get("diff") or {}
@@ -592,7 +672,8 @@ def page(tr, flash="", ed=""):
         files = []
     file_rows = "".join(file_row(x) for x in files) or '<div class="empty">当前没有材料</div>'
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<title>ContractTrace · 园区配套服务合作协议</title><style>{CSS}</style></head><body>
+<title>ContractTrace · 园区配套服务合作协议</title><style>{CSS}</style></head>
+<body data-tab="{tab}">
 <div class="top">
   <h1>合同起草</h1>
   <div class="tabs">
@@ -600,6 +681,7 @@ def page(tr, flash="", ed=""):
     <button onclick="tab(1,this)">事实与来源</button>
     <button onclick="tab(2,this)">版本变更</button>
     <button onclick="tab(3,this)">材料管理</button>
+    <button onclick="tab(4,this)">API Key 管理</button>
   </div>
 </div>
 <div class="scenbar">
@@ -646,7 +728,7 @@ def page(tr, flash="", ed=""):
     <div class="muted" id="dzstatus2"></div>
   </div>
 </div>
-<div class="footer">ContractTrace · 初赛原型 · 材料来源：小浣熊杯 FDE 黑客松 · 题号 01</div>
+<div class="panel">{render_apikey(kmsg, kok)}</div>
 <script>{JS}</script></body></html>"""
 
 
@@ -683,7 +765,13 @@ class H(BaseHTTPRequestHandler):
                 elif mode == "append":
                     flash = "已把新文件加进当前这批材料并重新分析"
             ed = q.get("ed", [""])[0]
-            self._send(200, page(latest(), flash, ed))
+            try:
+                tab = max(0, min(4, int(q.get("tab", ["0"])[0] or 0)))
+            except ValueError:
+                tab = 0
+            kmsg = q.get("kmsg", [""])[0]
+            kok = q.get("kok", ["0"])[0] == "1"
+            self._send(200, page(latest(), flash, ed, tab, kmsg, kok))
         elif u.path == "/rerun":
             ensure_work()
             engine.run(WORK, RUNS)
@@ -750,6 +838,43 @@ class H(BaseHTTPRequestHandler):
         parts = dict(p.split("=", 1) for p in body.split("&") if "=" in p)
         fn = unquote_plus(parts.get("f", "03_电话及会议纪要.md"))
         ensure_work()
+
+        if path == "/apikey":
+            act = unquote_plus(parts.get("action", "save")).strip() or "save"
+            k = unquote_plus(parts.get("api_key", "")).strip()
+            b = unquote_plus(parts.get("base_url", "")).strip()
+            m = unquote_plus(parts.get("model", "")).strip()
+            if act == "clear":
+                llm.clear_user()
+                ok = llm.available()
+                msg = ("已清除你自己填的 Key，回到内置 Key" if ok
+                       else "已清除；现在没有可用的 Key，退回规则模式")
+            else:
+                if k:
+                    llm.save_user(k, b, m)
+                    lead = "已保存你的 Key"
+                elif b or m:
+                    # 只改了地址/模型：沿用当前 Key 重写一份
+                    llm.save_user(llm.KEY, b, m)
+                    lead = "已保存接口设置"
+                else:
+                    lead = "未填写新 Key，继续用当前 Key"
+                if not llm.available():
+                    ok, msg = False, "还没有可用的 Key：请在 API Key 一栏填入后保存"
+                elif act == "test":
+                    out = (llm.ping() or "").strip()
+                    if not out:
+                        ok = False
+                        msg = f"{lead}，但连接失败：{llm.LAST_ERROR or '未知错误'}"
+                    else:
+                        ok = True
+                        msg = f"{lead}；连接成功（{llm.MODEL}）返回 {out[:50]}"
+                else:
+                    ok = True
+                    msg = lead + (f"，现在开始用你的 Key（{llm.mask()}）" if k else "")
+            self._send(303, "", extra={"Location": "/?tab=4&kok=%d&kmsg=%s"
+                                       % (1 if ok else 0, quote(msg))})
+            return
 
         if path == "/delete":
             target = os.path.join(WORK, os.path.basename(fn))
