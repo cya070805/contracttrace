@@ -32,3 +32,4 @@ runs_app/
 
 # 提交信息临时文件
 .gitmsg.txt
+p_*.png
