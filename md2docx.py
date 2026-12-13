@@ -1,32 +1,70 @@
 # -*- coding: utf-8 -*-
-"""把 docs/*.md 转成排版可用的 Word 文档（标题/段落/列表/表格/代码块/加粗）。"""
+"""把 docs/*.md 转成排版可用的 Word 文档（标题/段落/列表/表格/代码块/加粗）。
+
+统一宋体：正文 10.5pt、各级标题宋体加粗，不让 Word 内置 Heading 样式
+把标题渲染成 Calibri Light 那种浅蓝细体（那正是"字体奇怪、粗细不一致"的来源）。
+"""
 import re
 import sys
 from docx import Document
 from docx.shared import Pt, RGBColor, Cm
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.oxml.ns import qn
+
+BODY = "宋体"
+MONO = "Consolas"
+BLACK = RGBColor(0x00, 0x00, 0x00)
 
 
-def add_runs(p, text, base_size=10.5, bold=False, color=None):
+def set_font(run, name=BODY, size=10.5, bold=None, color=BLACK):
+    """同时设置西文与中文字体，避免 Word 里中文回退成别的字体。"""
+    run.font.name = name
+    run.font.size = Pt(size)
+    if bold is not None:
+        run.bold = bold
+    if color is not None:
+        run.font.color.rgb = color
+    rpr = run._element.get_or_add_rPr()
+    rfonts = rpr.find(qn("w:rFonts"))
+    if rfonts is None:
+        rfonts = rpr.makeelement(qn("w:rFonts"), {})
+        rpr.append(rfonts)
+    for attr in ("w:eastAsia", "w:ascii", "w:hAnsi"):
+        rfonts.set(qn(attr), name)
+
+
+def add_runs(p, text, base_size=10.5, bold=False, color=BLACK, font=BODY):
+    """支持 **加粗** 行内标记。"""
     for i, seg in enumerate(re.split(r"\*\*(.+?)\*\*", text)):
         if not seg:
             continue
         r = p.add_run(seg)
-        r.font.size = Pt(base_size)
-        r.bold = bold or (i % 2 == 1)
-        if color:
-            r.font.color.rgb = color
+        set_font(r, font, base_size, bold or (i % 2 == 1), color)
+
+
+def heading(doc, text, size, space_before=12, center=False):
+    p = doc.add_paragraph()
+    if center:
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    pf = p.paragraph_format
+    pf.space_before = Pt(space_before)
+    pf.space_after = Pt(6)
+    pf.keep_with_next = True
+    add_runs(p, text, size, bold=True)
+    return p
 
 
 def convert(md_path, docx_path, title=None):
     lines = open(md_path, encoding="utf-8").read().split("\n")
     doc = Document()
+
     st = doc.styles["Normal"]
-    st.font.name = "宋体"
+    st.font.name = BODY
     st.font.size = Pt(10.5)
-    doc.styles["Normal"].paragraph_format.line_spacing = 1.5
-    doc.styles["Normal"].paragraph_format.space_after = Pt(4)
+    st.element.rPr.rFonts.set(qn("w:eastAsia"), BODY)
+    st.paragraph_format.line_spacing = 1.5
+    st.paragraph_format.space_after = Pt(4)
 
     i = 0
     in_code = False
@@ -42,9 +80,7 @@ def convert(md_path, docx_path, title=None):
                 p = doc.add_paragraph()
                 p.paragraph_format.left_indent = Cm(0.6)
                 r = p.add_run("\n".join(code_buf))
-                r.font.name = "Consolas"
-                r.font.size = Pt(9)
-                r.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
+                set_font(r, MONO, 9, False, RGBColor(0x33, 0x33, 0x33))
                 code_buf, in_code = [], False
             else:
                 in_code = True
@@ -73,7 +109,7 @@ def convert(md_path, docx_path, title=None):
                 rows.append([c.strip() for c in lines[j].strip().strip("|").split("|")])
                 j += 1
             t = doc.add_table(rows=len(rows) + 1, cols=len(header))
-            t.style = "Light Grid Accent 1"
+            t.style = "Table Grid"
             t.alignment = WD_TABLE_ALIGNMENT.CENTER
             for k, h in enumerate(header):
                 cell = t.cell(0, k)
@@ -92,15 +128,10 @@ def convert(md_path, docx_path, title=None):
         if m:
             level, text = len(m.group(1)), m.group(2).strip()
             if level == 1 and first_h1:
-                p = doc.add_paragraph()
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                r = p.add_run(text)
-                r.font.size = Pt(20)
-                r.bold = True
+                heading(doc, text, 18, space_before=0, center=True)
                 first_h1 = False
             else:
-                h = doc.add_heading(level=min(level, 3))
-                add_runs(h, text, {2: 14, 3: 12, 4: 11}.get(level, 11), bold=True)
+                heading(doc, text, {2: 14, 3: 12.5, 4: 11.5}.get(level, 11.5))
             i += 1
             continue
 
