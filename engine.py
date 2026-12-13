@@ -374,7 +374,7 @@ def detect_manual_facts(text, schema, current, use_llm=True):
             for it in out["facts"]:
                 k = it.get("key")
                 v = str(it.get("value", "")).strip()
-                if k in keys and v and v not in ("待补", "待定", "【待补】", "【待定】", "-"):
+                if k in keys and v and not is_placeholder(v):
                     hits.append(dict(key=k, value=_norm(k, v), label=keys[k]["label"]))
             if hits:
                 return hits
@@ -550,6 +550,32 @@ class Candidate:
     weight: int
 
 
+# 这些词都不是真实取值：律师在条款里写“未知/待定”只是标记待办，不能当事实确认
+PLACEHOLDER_EXACT = {
+    "无", "略", "空", "未知", "不详", "待定", "待补", "暂无", "未定", "未确定", "未提供",
+    "n/a", "na", "tbd", "xxx", "xx", "？", "?", "-", "--", "—", "/", "略去",
+}
+PLACEHOLDER_SUB = (
+    "待补", "待定", "待确认", "待提供", "待核", "待补充", "待落实",
+    "不明确", "不确定", "未确定", "未提供", "无法确定", "无法提供", "暂缺", "未填写",
+)
+
+
+def is_placeholder(val):
+    """取值是不是占位词/空壳（未知、待补、【待确认】、N/A…）。
+
+    注意：只做整词匹配 + 少数明确词组，避免把“无锡”“园区空间”这类正当取值误杀。
+    """
+    t = ("" if val is None else str(val)).strip().lower()
+    if not t:
+        return True
+    if any(ch in t for ch in "【】[]"):
+        return True
+    if t in PLACEHOLDER_EXACT:
+        return True
+    return any(w in t for w in PLACEHOLDER_SUB)
+
+
 def _f(v, default=0.0):
     """把事实取值读成数字：容忍 "0.05%"、"0.5％"、"1,200"、"120万元" 这些写法。"""
     if isinstance(v, (int, float)):
@@ -623,9 +649,8 @@ def extract_candidates(evs):
                     val = _norm(spec["key"], raw)
                     if val in ("", None):
                         continue
-                    # 占位符不是取值：本地没有“待补/待定/待确认/另行”这类词
-                    if "【" in str(val) or "】" in str(val) or any(
-                            w in str(val) for w in ("待补", "待定", "待确认", "暂无", "另行", "未定")):
+                    # 占位词不是取值：未知 / 待补 / 【待确认】 / N/A 都不算确认
+                    if is_placeholder(val):
                         continue
                     window = text[max(0, m.start() - 45): m.end() + 45]
                     # 金额类：违约金、赔偿、保证金、定金不是合同总价
