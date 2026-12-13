@@ -368,13 +368,13 @@ CSS = """
 *{box-sizing:border-box}body{margin:0;background:#ffffff;color:#1a1a1a;
 font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 a{color:#0d4f4a}
-.top{background:#1d4ed8;padding:16px 24px;display:flex;align-items:baseline;
-justify-content:space-between;gap:24px;flex-wrap:wrap}
-.top h1{font-family:"SimHei","Heiti SC","Microsoft YaHei",sans-serif;font-size:46px;
-font-weight:700;color:#fff;margin:0;letter-spacing:3px;line-height:1.1}
+.top{background:#4a7de0;padding:28px 24px 26px;display:flex;align-items:baseline;
+gap:34px;flex-wrap:wrap}
+.top h1{font-family:"幼圆","YouYuan","华文圆体","Yuanti SC","Microsoft YaHei",sans-serif;
+font-size:54px;font-weight:600;color:#fff;margin:0;letter-spacing:6px;line-height:1.05}
 .tabs{display:flex;gap:4px}
 .tabs button{background:none;border:0;padding:6px 10px 8px;font:14px/1 "SimSun","Songti SC",serif;
-color:rgba(255,255,255,.72);cursor:pointer;border-bottom:2px solid transparent}
+color:rgba(255,255,255,.78);cursor:pointer;border-bottom:2px solid transparent}
 .tabs button.on{color:#fff;border-bottom-color:#fff;font-weight:600}
 .scenbar{margin:18px 24px 6px;padding:0;font-size:17px;color:#1a1a1a;
 display:flex;gap:14px;align-items:center;flex-wrap:wrap}
