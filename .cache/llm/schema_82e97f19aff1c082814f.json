@@ -1,0 +1,59 @@
+{
+ "scenario": "园区配套服务合同签署前清点",
+ "facts": [
+  {
+   "key": "party_b",
+   "label": "乙方全称",
+   "unit": "",
+   "why": "主体未定无法签章开票"
+  },
+  {
+   "key": "party_b_address",
+   "label": "乙方住所",
+   "unit": "",
+   "why": "住所缺失影响送达管辖"
+  },
+  {
+   "key": "service_scope",
+   "label": "服务范围",
+   "unit": "",
+   "why": "附件一未定范围无法验收"
+  },
+  {
+   "key": "term",
+   "label": "服务期限",
+   "unit": "个月",
+   "why": "进场日未定起算日不明"
+  },
+  {
+   "key": "price",
+   "label": "合同总价",
+   "unit": "万元",
+   "why": "总价未确认无法审批付款"
+  },
+  {
+   "key": "prepay",
+   "label": "首付比例",
+   "unit": "%",
+   "why": "50%与80%未定审批受阻"
+  },
+  {
+   "key": "onsite",
+   "label": "到场时限",
+   "unit": "小时",
+   "why": "夜间报修时限未定难履约"
+  },
+  {
+   "key": "sign_date",
+   "label": "签署日期",
+   "unit": "",
+   "why": "周五签署未定影响用印"
+  },
+  {
+   "key": "jurisdiction",
+   "label": "管辖法院",
+   "unit": "",
+   "why": "管辖地未定争议成本不明"
+  }
+ ]
+}

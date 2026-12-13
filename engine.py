@@ -273,7 +273,37 @@ def load_manual(materials_dir):
     return evs
 
 
+HISTORY_FILE = "_history.json"
+
+
+def load_history(materials_dir):
+    p = os.path.join(materials_dir, HISTORY_FILE)
+    if not os.path.exists(p):
+        return []
+    try:
+        return json.load(open(p, encoding="utf-8")).get("items", [])
+    except Exception:
+        return []
+
+
+def save_history(materials_dir, items):
+    p = os.path.join(materials_dir, HISTORY_FILE)
+    json.dump({"items": items}, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+def next_change_id(items):
+    return f"H{len(items) + 1:02d}"
+
+
 def load_overrides(materials_dir):
+    """条款覆盖 = 变更历史里每条"直接修改"的最新 after；自动联动不写死。"""
+    ov = {}
+    for rec in load_history(materials_dir):
+        for cid, snap in (rec.get("snapshots") or {}).items():
+            if snap.get("direct") and snap.get("after") is not None:
+                ov[cid] = {"text": snap["after"], "at": rec.get("at", "")}
+    if ov:
+        return ov
     p = os.path.join(materials_dir, OVERRIDE_FILE)
     if not os.path.exists(p):
         return {}
@@ -283,7 +313,7 @@ def load_overrides(materials_dir):
         return {}
 
 
-def append_manual(materials_dir, text, clause_id="", facts=None, ts=None):
+def append_manual(materials_dir, text, clause_id="", facts=None, ts=None, change_id=""):
     """把律师在草稿里的手动修改记为一条人工确认证据；facts 是这次确定下来的事实。"""
     p = os.path.join(materials_dir, MANUAL_FILE)
     data = {"items": []}
@@ -295,7 +325,7 @@ def append_manual(materials_dir, text, clause_id="", facts=None, ts=None):
     items = data.setdefault("items", [])
     ts = ts or dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     mid = f"MANUAL-{len(items) + 1:02d}"
-    items.append(dict(id=mid, ts=ts, clause=clause_id,
+    items.append(dict(id=mid, ts=ts, clause=clause_id, change=change_id,
                       text=text.strip()[:600], speaker="律师",
                       facts=facts or []))
     json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -355,6 +385,63 @@ def facts_in_text(text):
     ev = Evidence(eid="TMP", source="", kind="用户确认", ts="", speaker="", role="",
                   ref="", text=text)
     return extract_candidates([ev])
+
+
+def drop_manual_changes(materials_dir, change_ids):
+    """撤掉某些次更改产生的人工确认记录。"""
+    p = os.path.join(materials_dir, MANUAL_FILE)
+    if not os.path.exists(p):
+        return 0
+    try:
+        data = json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return 0
+    items = data.get("items", [])
+    kept = [m for m in items if m.get("change") not in change_ids]
+    removed = len(items) - len(kept)
+    data["items"] = kept
+    json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    return removed
+
+
+def reverse_delta(current, before, after):
+    """把 before→after 这次改动从 current 里反向撤销，尽量保留 current 中的后续修改。
+
+    返回 (新文本, 成功撤回的行数, 已被后续修改覆盖、没能撤回的行数)。
+    """
+    import difflib
+    if current == after:
+        return before, 1, 0
+    b, a, c = before.split("\n"), after.split("\n"), current.split("\n")
+    sm = difflib.SequenceMatcher(None, b, a)
+    added, removed = [], []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag in ("replace", "insert"):
+            added.extend(x for x in a[j1:j2] if x.strip())
+        if tag in ("replace", "delete"):
+            removed.extend((i1, x) for x in b[i1:i2] if x.strip())
+    out = list(c)
+    undone = skipped = 0
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            continue
+        add_lines = [x for x in a[j1:j2] if x.strip()]
+        rem_lines = [x for x in b[i1:i2] if x.strip()]
+        # 这次新增的行如果已经被后续修改覆盖/删掉，整块跳过，避免把旧内容插回去造成重复
+        if add_lines and not all(x in out for x in add_lines):
+            skipped += len(add_lines) + len(rem_lines)
+            continue
+        for x in add_lines:
+            out.remove(x)
+        for x in rem_lines:
+            pos = None
+            for k in range(i1 - 1, -1, -1):
+                if b[k] in out:
+                    pos = out.index(b[k]) + 1
+                    break
+            out.insert(0 if pos is None else pos, x)
+        undone += len(add_lines) + len(rem_lines)
+    return "\n".join(out), undone, skipped
 
 
 def load_evidence(materials_dir):
@@ -1240,9 +1327,11 @@ def run(materials_dir, out_dir, tag=""):
     scenario = (proposed or {}).get("scenario", "")
 
     # 2) 规则抽（覆盖内置要素，精确） + LLM 抽（覆盖场景要素，抗改写）
-    cands = extract_candidates(evs)
+    #    人工确认的文本只按它声明的事实参与，不参与通用抽取，避免把历史条款里的旧值再抽回来
+    core_evs = [e for e in evs if e.kind != "用户确认"]
+    cands = extract_candidates(core_evs)
     if use_llm:
-        extra = llm_extract(evs, schema)
+        extra = llm_extract(core_evs, schema)
         # 同一 (key, 证据) 已有规则候选时以规则为准，避免同义写法被误判成两个口径
         seen = {(c.key, c.ev.eid, str(c.value)) for c in cands}
         seen_pair = {(c.key, c.ev.eid) for c in cands}

@@ -236,23 +236,66 @@ def diff_block(before, after):
     return "".join(left), "".join(right)
 
 
-def render_diff(tr):
-    d = tr.get("diff") or {}
-    if not d.get("changed"):
-        return ('<div class="empty">当前版本与上一版没有条款变化。'
-                '在「材料编辑」里改一句话，再点「重新生成」，这里会出现变更单。</div>')
-    blocks = []
-    for c in d["changed"]:
-        before, after = diff_block(c["before"], c["after"])
-        blocks.append(f"""
-<article class="clause">
-  <header><h3>{e(c['id'])}　{e(c['title'])}</h3>
-    {pills(c['status_before'])} <span class="arrow">→</span> {pills(c['status_after'])}</header>
-  <div class="cols2"><div><h4>变更前</h4>{before}</div><div><h4>变更后</h4>{after}</div></div>
+def render_history(tr):
+    items = engine.load_history(WORK)
+    if not items:
+        return ('<div class="empty">还没有修改记录。去「合同草稿」点任意一条的「✎ 编辑这一条」，'
+                '保存后这里会出现第 1 次更改，可以逐次撤回。</div>')
+    last_seq = {}
+    for r in items:
+        for cid in (r.get("snapshots") or {}):
+            last_seq[cid] = r["seq"]
+
+    cards = []
+    for r in reversed(items):
+        seq = r["seq"]
+        snaps = r.get("snapshots") or {}
+        later = any(last_seq.get(cid, 0) > seq for cid in snaps)
+        direct = snaps.get(r.get("clause"))
+        kind = "撤回" if r.get("kind") == "undo" else "修改"
+        if direct:
+            left, right = diff_block(direct.get("before", ""), direct.get("after", ""))
+            diff_html = (f'<div class="cols2"><div><h4>这次之前</h4>{left}</div>'
+                         f'<div><h4>这次之后</h4>{right}</div></div>')
+        else:
+            diff_html = ""
+        aff = "".join(f'<span class="chip">{e(a["id"])}　{e(a["title"])}</span>'
+                      for a in (r.get("affected") or []))
+        fact_html = ""
+        if r.get("facts"):
+            fact_html = ('<div class="aff">写回事实页：' + "、".join(
+                e(f"{h['label']}={h['value']}") for h in r["facts"]) + '</div>')
+        if later:
+            only_btn = ("<button class=\"mini\" type=\"submit\">撤回此次（保留后续）</button>")
+        else:
+            only_btn = ("<button class=\"mini\" type=\"submit\">撤回此次</button>")
+        cards.append(f"""
+<article class="change">
+  <header>
+    <span class="seq">第 {seq} 次{kind}</span>
+    <b>{e(r.get('title', ''))}</b>
+    <span class="muted">{e(r.get('at', ''))}</span>
+    <span class="grow"></span>
+    <form method="post" action="/undo" class="inline">
+      <input type="hidden" name="id" value="{e(r['id'])}">
+      <input type="hidden" name="mode" value="only">
+      {only_btn}
+    </form>
+    <form method="post" action="/undo" class="inline"
+          onsubmit="return confirm('会连同这次之后的更改一起撤回，确定？')">
+      <input type="hidden" name="id" value="{e(r['id'])}">
+      <input type="hidden" name="mode" value="all">
+      <button class="mini danger" type="submit">撤回此次及以后</button>
+    </form>
+  </header>
+  {('<div class="aff">同时联动：' + aff + '</div>') if aff else ''}
+  {fact_html}
+  {('<details><summary>看这次改了什么</summary>' + diff_html + '</details>') if diff_html else ''}
 </article>""")
-    head = (f'<div class="banner">本次变更来源：<b>{e("、".join(d.get("files_changed") or []))}</b>'
-            f'　影响条款：<b>{e("、".join(c["id"] for c in d["changed"]))}</b></div>')
-    return head + "".join(blocks)
+    head = (f'<div class="muted" style="margin-bottom:14px">共 {len(items)} 次更改，'
+            f'最新的在最上面。撤回「此次（保留后续）」只回退这一次改动，'
+            f'后面的修改保留；「此次及以后」会把这条之后的所有更改一起撤掉。</div>')
+    return head + "".join(cards)
 
 
 CSS = """
@@ -271,6 +314,14 @@ font:600 14px/1.4 inherit;cursor:pointer;text-decoration:none;display:inline-blo
 .scenbar{margin:0 32px;padding:12px 0 2px;font-size:13.5px;color:#3a3630;
 display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .scenbar b{color:#10241f}
+article.change{background:#fff;border:1px solid #e6e1d5;border-radius:6px;padding:14px 18px;margin-bottom:12px}
+article.change header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+article.change header b{font-size:14px}
+.seq{background:#10241f;color:#f2efe9;font-size:11.5px;padding:2px 8px;border-radius:3px}
+.chip{display:inline-block;background:#f7f4ec;border:1px solid #e6e1d5;border-radius:3px;
+padding:1px 7px;margin-right:6px;font-size:12px}
+.aff{font-size:12.5px;color:#5a5447;margin:4px 0}
+.grow{flex:1}
 .tabs{display:flex;gap:2px;margin:0 32px;border-bottom:1px solid #ddd8cc}
 .tabs button{background:none;border:0;padding:12px 18px;font:500 14px/1 inherit;color:#666;cursor:pointer;
 border-bottom:2px solid transparent}
@@ -417,9 +468,9 @@ def page(tr, flash="", ed=""):
     banner = ""
     if flash:
         banner = f'<div class="banner">{e(flash)}</div>'
-    elif changed:
-        banner = (f'<div class="banner">检测到材料变更：<b>{e("、".join(d.get("files_changed") or []))}</b>'
-                  f'　→　条款 <b>{e("、".join(changed))}</b> 已随之更新，状态与来源见各条。</div>')
+    elif changed and (d.get("files_changed") or []):
+        banner = (f'<div class="banner">材料有变化：<b>{e("、".join(d.get("files_changed") or []))}</b>'
+                  f'　→　条款 <b>{e("、".join(changed))}</b> 已随之更新</div>')
     high = len([r for r in tr["risks"] if r["level"] == "高"])
     conf = len([f for f in tr["facts"].values() if f.get("conflict")])
     green = len([f for f in tr["facts"].values() if f["status"] == "已确认"])
@@ -463,7 +514,7 @@ def page(tr, flash="", ed=""):
 </div>
 <div class="panel">{render_facts(tr)}</div>
 <div class="panel">{render_risks(tr)}</div>
-<div class="panel">{render_diff(tr)}</div>
+<div class="panel">{render_history(tr)}</div>
 <div class="panel">
   <h3 class="sec">① 上传一批新材料（重新开始）</h3>
   <p class="muted">换一批材料时用这里：会<b>清空当前这批</b>，重新判定场景、重新决定要确认哪些事实。
@@ -585,28 +636,97 @@ class H(BaseHTTPRequestHandler):
             tr0 = latest() or {}
             facts0 = tr0.get("facts", {})
             schema0 = tr0.get("schema", [])
-            engine.save_override(WORK, cid, txt)
+            prev_texts = {c["id"]: c["text"] for c in (tr0.get("clauses") or [])}
+            prev_title = {c["id"]: c["title"] for c in (tr0.get("clauses") or [])}
+
             hits = engine.detect_manual_facts(txt, schema0, facts0)
-            # 同一事实同一取值已经被人工确认过，就不再重复记
             if hits:
                 known = {}
                 for m in engine.load_manual_items(WORK):
                     for f in m.get("facts", []):
                         known.setdefault(f.get("key"), set()).add(str(f.get("value")))
                 hits = [h for h in hits if str(h["value"]) not in known.get(h["key"], set())]
-            extra = ""
+
+            items = engine.load_history(WORK)
+            hid = engine.next_change_id(items)
+            ts = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+            rec = dict(id=hid, seq=len(items) + 1, at=ts, kind="edit",
+                       clause=cid, title=prev_title.get(cid, cid),
+                       snapshots={cid: dict(before=prev_texts.get(cid, ""), after=txt, direct=True)},
+                       facts=hits, affected=[])
+            items.append(rec)
+            engine.save_history(WORK, items)
             if hits:
                 same = any(x.text.strip() == txt for x in engine.load_manual(WORK))
                 if not same:
-                    engine.append_manual(WORK, txt, cid, facts=hits)
-                    extra = "；已写入事实页（用户手动添加）：" + "、".join(
-                        f"{h['label']}={h['value']}" for h in hits)
-                else:
-                    extra = "；事实页已有相同记录"
-            else:
-                extra = "；没有新增的事实取值"
+                    engine.append_manual(WORK, txt, cid, facts=hits, change_id=hid, ts=ts)
+
+            _, tr1, _ = engine.run(WORK, RUNS)
+            new_texts = {c["id"]: c["text"] for c in (tr1.get("clauses") or [])}
+            for k, v in new_texts.items():
+                if k == cid or prev_texts.get(k) == v:
+                    continue
+                rec["affected"].append(dict(id=k, title=prev_title.get(k, k),
+                                            before=prev_texts.get(k, ""), after=v))
+                rec["snapshots"][k] = dict(before=prev_texts.get(k, ""), after=v, direct=False)
+            engine.save_history(WORK, items)
+
+            msg = f"第 {rec['seq']} 次更改：{rec['title']}"
+            if rec["affected"]:
+                msg += f"（联动 {len(rec['affected'])} 条：{'、'.join(a['id'] for a in rec['affected'])}）"
+            if hits:
+                msg += "；事实页新增：" + "、".join(f"{h['label']}={h['value']}" for h in hits)
+            self._send(303, "", extra={"Location": "/?flash=" + quote(msg) + "#" + cid})
+            return
+
+        if path == "/undo":
+            hid = unquote_plus(parts.get("id", "")).strip()
+            mode = unquote_plus(parts.get("mode", "only")).strip()
+            items = engine.load_history(WORK)
+            idx = next((i for i, r in enumerate(items) if r.get("id") == hid), -1)
+            if idx < 0:
+                self._send(303, "", extra={"Location": "/?flash=" + quote("没有找到这次更改")})
+                return
+            if mode == "all":
+                dropped = items[idx:]
+                engine.drop_manual_changes(WORK, {r["id"] for r in dropped})
+                engine.save_history(WORK, items[:idx])
+                engine.run(WORK, RUNS)
+                self._send(303, "", extra={"Location": "/?flash=" + quote(
+                    f"已撤回第 {dropped[0]['seq']} 次及以后共 {len(dropped)} 次更改，条款回到那次之前的状态")})
+                return
+
+            # 只撤回这一次：把这次的改动从当前文本里反向撤掉，保留后续修改
+            tr0 = latest() or {}
+            cur = {c["id"]: c["text"] for c in (tr0.get("clauses") or [])}
+            rec = items[idx]
+            merged, unm, skp = {}, 0, 0
+            for cid, snap in (rec.get("snapshots") or {}).items():
+                text = cur.get(cid)
+                if text is None:
+                    continue
+                new, a, b = engine.reverse_delta(text, snap.get("before", ""), snap.get("after", ""))
+                if new != text:
+                    merged[cid] = dict(before=text, after=new, direct=True)
+                    unm += a
+                    skp += b
+            if not merged:
+                self._send(303, "", extra={"Location": "/?flash=" + quote(
+                    "这次更改的内容已经被后续修改覆盖，无法单独撤回；可以改用「撤回此次及以后」")})
+                return
+            ts = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+            rec2 = dict(id=engine.next_change_id(items), seq=len(items) + 1, at=ts,
+                        kind="undo", clause=rec.get("clause", ""),
+                        title=f"撤回 {hid}（保留后续修改）",
+                        snapshots=merged, facts=[], affected=[])
+            items.append(rec2)
+            engine.save_history(WORK, items)
+            engine.drop_manual_changes(WORK, {hid})
             engine.run(WORK, RUNS)
-            self._send(303, "", extra={"Location": "/?flash=" + quote(f"已保存 {cid}{extra}") + "#" + cid})
+            msg = f"已单独撤回 {hid}，回退 {len(merged)} 条条款的这次改动"
+            if skp:
+                msg += f"；有 {skp} 行已被后续修改覆盖，保持不变"
+            self._send(303, "", extra={"Location": "/?flash=" + quote(msg)})
             return
 
         self._send(404, "not found")
