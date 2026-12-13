@@ -50,8 +50,8 @@ LEVEL = {"高": "bad", "中": "warn", "低": "ok"}
 
 def ensure_work():
     if not os.path.isdir(WORK):
-        shutil.copytree(SRC, WORK)
-        shutil.rmtree(os.path.join(WORK, "__pycache__"), ignore_errors=True)
+        shutil.copytree(SRC, WORK,
+                        ignore=shutil.ignore_patterns("_dump.txt", "__pycache__", "*.pyc", ".DS_Store"))
 
 
 def latest():
