@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.git/
+dist/
+资料_在线/
+runs_app/
+runs_test/
+config.json
+.user_key.json
+p_*.png
+p0*.png
+*.log
+.gitmsg.txt

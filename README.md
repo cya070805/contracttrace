@@ -180,6 +180,17 @@ python app.py
 
 Windows 用户可双击 `一键运行.bat`。
 
+### 3.1 部署到服务器（评委要看在线版时）
+
+服务器放行端口后，一条命令装好（systemd 托管、开机自启）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cya070805/contracttrace/main/deploy/install.sh -o /tmp/ct.sh && sudo bash /tmp/ct.sh 7860
+```
+
+`http://<公网IP>:7860/` 即可访问；要开 LLM 批注可以在页面上填 Key，或写进 `systemctl edit contracttrace` 的环境变量。
+域名、HTTPS、Docker、常见问题见 [docs/部署说明.md](docs/部署说明.md)。
+
 ## 4. 怎么验收（对应赛题的三项要点）
 
 **要点 1：从材料生成草稿，改材料后条款/版本/确认状态更新，并能查到变更来源**

@@ -24,6 +24,7 @@ SRC = os.path.join(ROOT, "资料")
 WORK = os.path.join(ROOT, "资料_在线")
 RUNS = os.path.join(ROOT, "runs_app")      # 原型自己的运行目录，与代码包里的 runs/ 快照互不干扰
 PORT = int(os.environ.get("PORT", "8765"))
+HOST = os.environ.get("HOST", "127.0.0.1")   # 容器/公网部署时设 HOST=0.0.0.0
 
 PILL = {"已确认": "ok", "待确认": "warn"}
 
@@ -1091,5 +1092,5 @@ if __name__ == "__main__":
     ensure_work()
     if latest() is None:
         engine.run(WORK, RUNS)
-    print(f"ContractTrace 原型 -> http://127.0.0.1:{PORT}")
-    ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
+    print(f"ContractTrace 原型 -> http://{HOST}:{PORT}", flush=True)
+    ThreadingHTTPServer((HOST, PORT), H).serve_forever()
