@@ -1,0 +1,12 @@
+{
+ "facts": [
+  {
+   "key": "price",
+   "value": "120"
+  },
+  {
+   "key": "prepay",
+   "value": "70"
+  }
+ ]
+}

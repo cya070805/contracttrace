@@ -1,0 +1,53 @@
+{
+ "scenario": "园区配套服务合作协议签署前清点",
+ "facts": [
+  {
+   "key": "party_b",
+   "label": "乙方全称",
+   "unit": "",
+   "why": "主体不明无法签署和开票"
+  },
+  {
+   "key": "party_b_address",
+   "label": "乙方住所",
+   "unit": "",
+   "why": "影响管辖和送达地址"
+  },
+  {
+   "key": "price",
+   "label": "合同总价",
+   "unit": "万元",
+   "why": "总价未定无法计算首付"
+  },
+  {
+   "key": "prepay",
+   "label": "首付比例",
+   "unit": "%",
+   "why": "50%与80%未定影响审批"
+  },
+  {
+   "key": "term",
+   "label": "服务期限",
+   "unit": "个月",
+   "why": "期限不明无法确定起止"
+  },
+  {
+   "key": "onsite",
+   "label": "紧急到场时限",
+   "unit": "小时",
+   "why": "未确认夜间报修无标准"
+  },
+  {
+   "key": "service_scope",
+   "label": "服务范围",
+   "unit": "",
+   "why": "附件一未定验收无依据"
+  },
+  {
+   "key": "sign_date",
+   "label": "签署日期",
+   "unit": "日",
+   "why": "签署日未定影响生效"
+  }
+ ]
+}

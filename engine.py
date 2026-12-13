@@ -253,16 +253,19 @@ MANUAL_FILE = "_manual.json"
 OVERRIDE_FILE = "_clauses.json"
 
 
-def load_manual(materials_dir):
+def load_manual_items(materials_dir):
     p = os.path.join(materials_dir, MANUAL_FILE)
     if not os.path.exists(p):
         return []
     try:
-        data = json.load(open(p, encoding="utf-8"))
+        return json.load(open(p, encoding="utf-8")).get("items", [])
     except Exception:
         return []
+
+
+def load_manual(materials_dir):
     evs = []
-    for m in data.get("items", []):
+    for m in load_manual_items(materials_dir):
         evs.append(Evidence(eid="", source=MANUAL_FILE, kind="用户确认",
                             ts=m.get("ts", ""), speaker=m.get("speaker", "律师"),
                             role="", ref=m.get("id", ""), text=m.get("text", ""),
@@ -280,8 +283,8 @@ def load_overrides(materials_dir):
         return {}
 
 
-def append_manual(materials_dir, text, clause_id="", ts=None):
-    """把律师在草稿里的手动修改记为一条人工确认证据。"""
+def append_manual(materials_dir, text, clause_id="", facts=None, ts=None):
+    """把律师在草稿里的手动修改记为一条人工确认证据；facts 是这次确定下来的事实。"""
     p = os.path.join(materials_dir, MANUAL_FILE)
     data = {"items": []}
     if os.path.exists(p):
@@ -293,9 +296,50 @@ def append_manual(materials_dir, text, clause_id="", ts=None):
     ts = ts or dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     mid = f"MANUAL-{len(items) + 1:02d}"
     items.append(dict(id=mid, ts=ts, clause=clause_id,
-                      text=text.strip()[:600], speaker="律师"))
+                      text=text.strip()[:600], speaker="律师",
+                      facts=facts or []))
     json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return mid
+
+
+MANUAL_DETECT_SYSTEM = (
+    "你是合同审查助手。下面是律师修改后的某一条条款正文，以及这份合同当前的事实清单。"
+    "请判断：改后的条款**是否已经明确写出**了清单里某些事实的取值。"
+    "要求：\n"
+    "- 只报条款里确实写明的（补上了当事人全称、写死了比例、明确了日期/地点/标准）；\n"
+    "- 条款正文已经写清楚的内容（服务事项与范围、金额、期限、日期、管辖地），"
+    "即使还有附件未签，也算这条事实已由律师确认；\n"
+    "- 条款里仍是“待补 / 待定 / 另行确认 / 【】”的，不要报；\n"
+    "- key 必须来自给定清单；value 只给取值本身（金额用万元数字，比例用百分数数字，日期写成 2026-11-27 这种）。\n"
+    "输出 JSON：{\"facts\":[{\"key\":\"party_b\",\"value\":\"资阳园区综合服务有限公司\"}]}，没有就返回空数组。"
+)
+
+
+def detect_manual_facts(text, schema, current, use_llm=True):
+    """判断这次条款修改确定了哪些事实：优先 LLM，失败退回正则比对。"""
+    keys = {s["key"]: s for s in (schema or FACT_SPECS)}
+    if use_llm and llm.available():
+        payload = {"条款正文": text,
+                   "事实清单": [{"key": s["key"], "label": s["label"]} for s in keys.values()]}
+        out = llm.ask_json("manual", MANUAL_DETECT_SYSTEM,
+                           json.dumps(payload, ensure_ascii=False))
+        if out and isinstance(out.get("facts"), list):
+            hits = []
+            for it in out["facts"]:
+                k = it.get("key")
+                v = str(it.get("value", "")).strip()
+                if k in keys and v and v not in ("待补", "待定", "【待补】", "【待定】", "-"):
+                    hits.append(dict(key=k, value=v, label=keys[k]["label"]))
+            if hits:
+                return hits
+    hits = []
+    for c in facts_in_text(text):
+        f = current.get(c.key) or {}
+        old = [str(v) for v in f.get("values", [])]
+        if c.key in keys and str(c.value) not in old:
+            hits.append(dict(key=c.key, value=str(c.value),
+                             label=f.get("label") or keys[c.key]["label"]))
+    return hits
 
 
 def save_override(materials_dir, clause_id, text, at=None):
@@ -405,6 +449,11 @@ class Candidate:
 
 def _norm(key, raw):
     v = raw.strip()
+    if key in ("sign_date", "deliver"):
+        m = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}:\d{2}))?", v)
+        if m:
+            s = f"{int(m.group(2))}月{int(m.group(3))}日"
+            return f"{s} {m.group(4)}" if m.group(4) else s
     if key == "prepay":
         m = re.search(r"(\d+)", v)
         return int(m.group(1)) if m else v
@@ -1208,6 +1257,25 @@ def run(materials_dir, out_dir, tag=""):
             added += 1
         if added:
             print(f"[LLM] 补充 {added} 条候选（规则未覆盖的写法/场景要素）")
+
+    # 律师在草稿里手动确认的事实：权重最高，直接覆盖材料里的旧口径
+    manual_items = load_manual_items(materials_dir)
+    if manual_items:
+        ev_by_ref = {e.ref: e for e in evs if e.kind == "用户确认"}
+        n_manual = 0
+        for m in manual_items:
+            ev = ev_by_ref.get(m.get("id"))
+            if ev is None:
+                continue
+            for f in m.get("facts", []):
+                key, val = f.get("key"), f.get("value")
+                if not key or val in (None, ""):
+                    continue
+                cands.append(Candidate(key, _norm(key, str(val)), ev,
+                                       (m.get("text", "") or str(val))[:110], True, 9))
+                n_manual += 1
+        if n_manual:
+            print(f"[人工] 律师手动确认 {n_manual} 项事实")
 
     facts = build_facts(evs, cands, schema)
     facts = enrich_and_group(facts, use_llm=use_llm)

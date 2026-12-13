@@ -164,7 +164,7 @@ def render_clauses(tr):
     </form>
   </details>
   <details>
-    <summary>查看依据材料（{total} 条，已合并重复）· 法源 · 风险</summary>
+    <summary>查看依据材料（{total} 条）</summary>
     <div class="cols">
       <div><h4>依据材料</h4>{src_html}</div>
       <div><h4>法律依据</h4>{law_html}</div>
@@ -194,7 +194,7 @@ def render_facts(tr):
   <td class="srcs">{srcs}{hint}</td>
 </tr>""")
     return f"""<table class="facts">
-<thead><tr><th>事实</th><th>取值</th><th>状态</th><th>证据链（重复说法已合并，点开可看更早记录）</th></tr></thead>
+<thead><tr><th>事实</th><th>取值</th><th>状态</th><th>证据链</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>"""
 
 
@@ -476,8 +476,6 @@ def page(tr, flash="", ed=""):
   </div>
 
   <h3 class="sec">② 当前这批材料（{len(files)} 份）</h3>
-  <p class="muted">在这一批里面增删：删掉一份、或追加一份新的，都会按新的一组材料重新分析并生成变更单。
-    改条款内容请去「合同草稿」页逐条编辑。也可以 <a href="/?reset=1">恢复成赛题样例</a>。</p>
   <div class="filelist">{file_rows}</div>
   <div class="drop small" id="drop2" data-mode="append">
     <b>＋ 再加几份到这个分析里</b>
@@ -586,21 +584,25 @@ class H(BaseHTTPRequestHandler):
                 return
             tr0 = latest() or {}
             facts0 = tr0.get("facts", {})
+            schema0 = tr0.get("schema", [])
             engine.save_override(WORK, cid, txt)
-            hits = []
-            for cand in engine.facts_in_text(txt):
-                f = facts0.get(cand.key)
-                old_vals = [str(v) for v in (f or {}).get("values", [])]
-                if f is None or str(cand.value) not in old_vals:
-                    hits.append(f"{(f or {}).get('label', cand.key)} = {cand.value}")
+            hits = engine.detect_manual_facts(txt, schema0, facts0)
+            # 同一事实同一取值已经被人工确认过，就不再重复记
+            if hits:
+                known = {}
+                for m in engine.load_manual_items(WORK):
+                    for f in m.get("facts", []):
+                        known.setdefault(f.get("key"), set()).add(str(f.get("value")))
+                hits = [h for h in hits if str(h["value"]) not in known.get(h["key"], set())]
             extra = ""
             if hits:
                 same = any(x.text.strip() == txt for x in engine.load_manual(WORK))
                 if not same:
-                    engine.append_manual(WORK, txt, cid)
-                    extra = f"；已写入事实页（用户手动添加）：{'、'.join(hits)}"
+                    engine.append_manual(WORK, txt, cid, facts=hits)
+                    extra = "；已写入事实页（用户手动添加）：" + "、".join(
+                        f"{h['label']}={h['value']}" for h in hits)
                 else:
-                    extra = f"；事实页已有相同记录：{'、'.join(hits)}"
+                    extra = "；事实页已有相同记录"
             else:
                 extra = "；没有新增的事实取值"
             engine.run(WORK, RUNS)
